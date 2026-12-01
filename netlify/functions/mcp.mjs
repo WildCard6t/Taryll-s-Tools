@@ -7,6 +7,7 @@ import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/
 import { z } from "zod";
 import { GAME_RE, ID_RE, keyOk, listGames, listCaptures, getImage, getAnnotations, saveAnnotations,
   listItems, getItem, saveItem, getPlan, getProfile, getSkimIndex, putJSON, getBin, listKeys, savePlanMerged } from "../lib/store.mjs";
+import { listEvidence, toCSV, getEvidenceFile, upgradeGame, isUpgraded, sha256 } from "../lib/evidence.mjs";
 
 const text = (v) => ({ content: [{ type: "text", text: typeof v === "string" ? v : JSON.stringify(v, null, 1) }] });
 const game = z.string().regex(GAME_RE).describe("Game folder name, e.g. G02");
@@ -21,7 +22,7 @@ function buildServer() {
     {}, async () => text({ games: await listGames() }));
 
   server.tool("list_captures",
-    "Director's Cut: list a game's screenshots in time order — id, video time t (seconds), clock (mm:ss.s), why it was taken (sweep / change / request / manual) and protocol version. Optional time window. Read-only.",
+    "Director's Cut: list a game's screenshots in time order — id, exhibit, forensic file name, video time t (seconds), clock (mm:ss.s), category (sweep / change / request / manual or a moment category incl. build, capture, sea), momentId, phase (before / at / after for a Build's three shots) and protocol version. Optional time window. Read-only.",
     { game, from: z.number().optional().describe("Start of window, video seconds"), to: z.number().optional().describe("End of window, video seconds"),
       reason: z.string().optional().describe("Only shots taken for this reason") },
     async ({ game, from, to, reason }) => {
@@ -29,7 +30,7 @@ function buildServer() {
       if (from != null) caps = caps.filter((c) => c.t >= from);
       if (to != null) caps = caps.filter((c) => c.t <= to);
       if (reason) caps = caps.filter((c) => (c.reasons || []).includes(reason));
-      return text({ game, count: caps.length, captures: caps.map(({ id, t, clock, reasons, category, by, priority, momentId, protocol, w, h, diff }) => ({ id, t, clock, category, by, priority, momentId, reasons, protocol, w, h, diff })) });
+      return text({ game, count: caps.length, captures: caps.map(({ id, t, clock, reasons, category, by, priority, momentId, phase, protocol, w, h, diff, exhibit, file }) => ({ id, exhibit, file, t, clock, category, by, priority, momentId, phase: phase || undefined, reasons, protocol, w, h, diff })) });
     });
 
   server.tool("get_captures",
@@ -43,7 +44,7 @@ function buildServer() {
         const buf = await getImage(game, id, size === "full" ? "full" : "med");
         const m = metas[id];
         if (!buf) { content.push({ type: "text", text: `${id}: not found` }); continue; }
-        content.push({ type: "text", text: `${id} · video ${m?.clock ?? "?"} (t=${m?.t ?? "?"}s) · ${(m?.reasons || []).join("+")}` });
+        content.push({ type: "text", text: `${m?.file || id} · video ${m?.clock ?? "?"} (t=${m?.t ?? "?"}s) · ${(m?.reasons || []).join("+")}` });
         content.push({ type: "image", data: b64(buf), mimeType: "image/jpeg" });
       }
       return { content };
@@ -87,7 +88,11 @@ function buildServer() {
     });
 
   // ---------- v2 pipeline: skim -> profile -> plan -> collect -> crops ----------
-  const CATS = ["decision", "outcome", "threat", "opportunity", "check"];
+  const CATS = ["decision", "outcome", "threat", "opportunity", "check", "build", "capture", "sea"];
+  const CAT_DOC = "Categories: decision, outcome, threat, opportunity, check, plus " +
+    "build (a building placed: buildType city|port|factory|other, owner me|neighbour, ownerName if known, x,y = where on screen 0..1; Collect also shoots 2 s before and an after-check buildAfter s later, default 30, to judge if it was a good choice: did max rise, gold recover, building survive), " +
+    "capture (a building or ship gained or lost: what = building type or ship, direction gained|lost, party = from or to whom) and " +
+    "sea (warships or troop landings near the coast, ships heading to a port: seaKind warship|landing|trade arrival|other). x,y are optional for every moment and place its Coach callout.";
   server.tool("get_skim",
     "Director's Cut stage 0: the skim of a game — one small frame per second packed into contact sheets (30 frames each, 6 across x 5 down, time printed on each cell), plus a per-second screen-change score. Call without sheets to get the index and the biggest change moments; then ask for up to 6 sheets. Read-only.",
     { game, sheets: z.array(z.number().int().min(0)).max(6).optional().describe("Sheet numbers to view (0-based)") },
@@ -119,14 +124,18 @@ function buildServer() {
     async ({ type, profile }) => { await putJSON(`profile/${type}`, profile); return text({ ok: true, type }); });
 
   server.tool("get_plan",
-    "Director's Cut stage 3: the moment plan for a game — Terrell's brief (goal and what to report), the game type, status (draft / approved / collected), blind spots and moments [{id, t (video s), category: decision|outcome|threat|opportunity|check, priority 1-4, reason, by: claude|you, locked, pair (id of linked decision/outcome)}]. Read-only.",
+    "Director's Cut stage 3: the moment plan for a game — Terrell's brief (goal and what to report), the game type, status (draft / approved / collected), blind spots, buildAfter (s) and moments [{id, t (video s), category, priority 1-4, reason, by: claude|you, locked, pair (id of linked decision/outcome), plus the category fields below}]. " + CAT_DOC + " Read-only.",
     { game }, async ({ game }) => text((await getPlan(game)) || { none: true, hint: "No plan yet. Read the brief from list_inbox or ask Terrell." }));
 
   server.tool("save_plan",
-    "Director's Cut stage 3: write the moment plan (significant moments to capture in full quality). Moments Terrell LOCKED are kept even if you leave them out. Give every moment a stable id, a category (decision, outcome, threat, opportunity, check), priority 1-4 and a one-line reason; link each decision to its outcome with pair. Optional blind: [{from,to,why}] for stretches you could not judge. Leave status 'draft' so Terrell can approve before collection.",
+    "Director's Cut stage 3: write the moment plan (significant moments to capture in full quality). Moments Terrell LOCKED are kept even if you leave them out. Give every moment a stable id, a category (decision, outcome, threat, opportunity, check), priority 1-4 and a one-line reason; link each decision to its outcome with pair. Optional blind: [{from,to,why}] for stretches you could not judge. Leave status 'draft' so Terrell can approve before collection. " + CAT_DOC,
     { game,
       moments: z.array(z.object({ id: z.string().regex(ID_RE), t: z.number().min(0), category: z.enum(CATS), priority: z.number().int().min(1).max(4),
-        reason: z.string().max(200), pair: z.string().optional(), locked: z.boolean().optional() })).max(400),
+        reason: z.string().max(200), pair: z.string().optional(), locked: z.boolean().optional(),
+        x: z.number().min(0).max(1).optional(), y: z.number().min(0).max(1).optional(),
+        buildType: z.enum(["city", "port", "factory", "other"]).optional(), owner: z.enum(["me", "neighbour"]).optional(), ownerName: z.string().max(60).optional(),
+        what: z.string().max(40).optional(), direction: z.enum(["gained", "lost"]).optional(), party: z.string().max(60).optional(),
+        seaKind: z.enum(["warship", "landing", "trade arrival", "other"]).optional() })).max(400),
       brief: z.string().max(4000).optional(), gameType: z.string().regex(GAME_RE).optional(),
       blind: z.array(z.object({ from: z.number(), to: z.number(), why: z.string().max(160) })).max(50).optional(),
       note: z.string().max(1000).optional() },
@@ -152,6 +161,42 @@ function buildServer() {
           const buf = await getBin(k); if (!buf) continue;
           content.push({ type: "text", text: "region " + k.split("crop-")[1].replace(/\.jpg$/, "") }, { type: "image", data: b64(buf), mimeType: "image/jpeg" }); total++;
         }
+      }
+      return { content };
+    });
+
+  // ---------- record system: evidence log ----------
+  server.tool("get_evidence_log",
+    "Director's Cut records: the evidence log for a game, one row per filed item in exhibit order (CSV). Every screenshot, crop, skim sheet and HUD strip has a forensic " +
+    "file name <GAME>_<seq>_t<videotime>_<category>_<region>.jpg (seq = exhibit number, never reused; region full | crop region id | sheet | hud) and a chain-of-custody record: " +
+    "video time, capture date-time group (Zulu), video fingerprint, source file, SHA-256 of the image bytes, why taken, placed by (auto / Claude / Terrell), priority, run, protocol, size. " +
+    "status: active, superseded (a redone skim sheet or HUD strip) or void (a retired number). ref is the capture id to use with get_captures / get_crops. " +
+    "HUD strips stack one HUD crop per second (time printed on each row) for reading troops, max and +/s. Optional filters. Read-only.",
+    { game, from: z.number().optional().describe("Start of window, video seconds"), to: z.number().optional().describe("End of window, video seconds"),
+      kind: z.enum(["capture", "crop", "skim", "hud"]).optional(), format: z.enum(["csv", "json"]).optional().describe("csv (default) or json") },
+    async ({ game, from, to, kind, format }) => {
+      let up = null;
+      if (!(await isUpgraded(game))) up = await upgradeGame(game, 6000);
+      let recs = await listEvidence(game);
+      if (from != null) recs = recs.filter((r) => r.t == null || r.t >= from);
+      if (to != null) recs = recs.filter((r) => r.t == null || r.t <= to);
+      if (kind) recs = recs.filter((r) => r.kind === kind);
+      const head = up && !up.done ? `NOTE: numbering older items, ${up.remaining} still to go. Call again for the full log.\n` : "";
+      return text(format === "json" ? { note: head || undefined, count: recs.length, items: recs.map(({ key, records, ...r }) => r) } : head + toCSV(recs));
+    });
+
+  server.tool("get_exhibits",
+    "Director's Cut records: view up to 6 filed items by their forensic file names from get_evidence_log (any kind: full frames, crops, skim sheets, HUD strips). " +
+    "Each comes with its custody line; the image's SHA-256 is checked against the record. Read-only.",
+    { game, files: z.array(z.string().max(120)).min(1).max(6).describe("File names from get_evidence_log") },
+    async ({ game, files }) => {
+      const content = [];
+      for (const f of files) {
+        const got = await getEvidenceFile(game, f);
+        if (!got) { content.push({ type: "text", text: `${f}: not found` }); continue; }
+        const r = got.rec, ok = sha256(got.buf) === r.sha256;
+        content.push({ type: "text", text: `${r.file} · ${r.exhibit} · video ${r.clock} · ${r.category} · by ${r.by} · ${r.dtg} · ${r.w}x${r.h} · ${r.status} · hash ${ok ? "verified" : "MISMATCH"}` });
+        content.push({ type: "image", data: b64(got.buf), mimeType: "image/jpeg" });
       }
       return { content };
     });

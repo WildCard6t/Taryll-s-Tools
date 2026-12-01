@@ -169,7 +169,7 @@ input[type=text],input[type=number],select{background:var(--panel2);border:1px s
         <label>Zoom <input type="range" id="zoom" min="1" max="30" value="1" step="0.5"></label>
         <div class="legend" id="legend"></div>
         <span style="flex-basis:100%">Colour = why · <b>thin line</b> automatic · <b>bar</b> Claude · <b>ring</b> you · taller = higher priority · arcs link a decision to its outcome · hatching = blind spot. Drag your moments on the Moments row to move them.</span>
-        <span style="margin-left:auto">Space play · ←/→ 1 s · ,/. frame · S capture · N note</span>
+        <span style="margin-left:auto">Space play · ←/→ 1 s · ,/. frame · S capture · N note · B build</span>
       </div>
     </div>
   </section>
@@ -197,7 +197,8 @@ input[type=text],input[type=number],select{background:var(--panel2);border:1px s
       <div class="row"><select id="newCat" aria-label="Category for a new moment"></select><button class="btn" id="addMoment" disabled>Add moment at playhead</button></div>
       <div class="moms" id="momList"></div>
       <h3>4 · Collect</h3>
-      <div class="empty">Approving takes a full-quality screenshot at every moment, plus close-ups of the game's key screen regions.</div>
+      <div class="empty">Approving takes a full-quality screenshot at every moment, plus close-ups of the game's key screen regions. Each Build also gets a shot 2 s before and an after-check later.</div>
+      <label class="row" style="gap:6px">Build after-check <input type="number" id="buildAfter" min="1" max="600" step="1" value="30" style="width:70px"> s after placement</label>
       <div class="row"><button class="btn primary" id="approve" disabled>Approve &amp; collect</button><button class="btn" id="stopCol" hidden>Stop</button></div>
       <div class="progress"><div id="colBar"></div></div>
       <div class="empty" id="colMsg"></div>
@@ -219,6 +220,16 @@ input[type=text],input[type=number],select{background:var(--panel2);border:1px s
       </div>
       <div class="progress"><div id="capBar"></div></div>
       <div class="empty" id="capMsg">Load a video to start.</div>
+      <h3>HUD strip <span id="hudSrc"></span></h3>
+      <div class="empty">Crops just the HUD every 1 s at full sharpness, for the troops / max / +/s maths. 30 seconds go in each strip image, with the time printed on every row.</div>
+      <label class="row" style="gap:6px"><input type="checkbox" id="hudAuto"> Also run it after the protocol</label>
+      <div class="row">
+        <button class="btn" id="hudDraw">Draw HUD box</button>
+        <button class="btn cyan" id="hudRun" disabled>Run HUD strip</button>
+        <button class="btn" id="hudStop" hidden>Stop</button>
+      </div>
+      <div class="progress"><div id="hudBar"></div></div>
+      <div class="empty" id="hudMsg"></div>
       <h3>Screenshots <span id="capCount"></span></h3>
       <div class="thumbs" id="thumbs"></div>
     </div>
@@ -239,6 +250,11 @@ input[type=text],input[type=number],select{background:var(--panel2);border:1px s
     </div>
 
     <div class="pane" data-pane="out" hidden>
+      <h3>Evidence <span id="evCount"></span></h3>
+      <div class="empty">Every screenshot, close-up, skim sheet and HUD strip is filed with an exhibit number and a custody record. Names read <code>G02_0042_t0123.4_decision_troops.jpg</code>: game, exhibit number, video time in seconds, why it was taken, and region (full = whole frame).</div>
+      <div class="row"><button class="btn primary" id="evZip">Download evidence ZIP</button><button class="btn" id="evCsv">Download evidence log (CSV)</button></div>
+      <div class="progress"><div id="evBar"></div></div>
+      <div class="empty" id="evMsg"></div>
       <h3>Record the overlay as a video</h3>
       <div class="empty">This plays the video in real time and records the screen together with the chosen overlay. A 6-minute game takes 6 minutes.</div>
       <div class="row">
@@ -270,11 +286,22 @@ const CAT = {
   sweep:{c:"#8b97a4",a:.3,label:"Baseline sweep"}, change:{c:"#9be8ff",a:.65,label:"Screen change"},
   decision:{c:"#ffba30",a:1,label:"Decision"}, outcome:{c:"#5ae678",a:1,label:"Outcome"}, threat:{c:"#ff4848",a:1,label:"Threat"},
   opportunity:{c:"#b07cff",a:1,label:"Opportunity"}, check:{c:"#4f8dff",a:1,label:"Gauge check"},
+  build:{c:"#ff5fd2",a:1,label:"Build"}, capture:{c:"#e8c547",a:1,label:"Capture"}, sea:{c:"#22b8a6",a:1,label:"Sea"},
   request:{c:"#f5f7fa",a:.9,label:"Your request"}, manual:{c:"#f5f7fa",a:.9,label:"Manual"} };
-const MOMENT_CATS=["decision","outcome","threat","opportunity","check"];
+const MOMENT_CATS=["decision","outcome","threat","opportunity","check","build","capture","sea"];
+// Fields for the Build / Capture / Sea categories (task 09)
+const BUILD_TYPES=["city","port","factory","other"], OWNERS=["me","neighbour"], DIRS=["gained","lost"], SEA_KINDS=["warship","landing","trade arrival","other"];
+const BUILD_LETTER={city:"C",port:"P",factory:"F",other:"O"};
+const buildAfter=()=>{ const v=+(st.plan?.buildAfter ?? ls.get("tt_buildAfter") ?? 30); return v>0&&v<=600?v:30; };
+function momentSummary(m){
+  if(m.category==="build") return `${m.buildType||"building"} · ${m.owner==="neighbour"?(m.ownerName||"neighbour"):"me"}`;
+  if(m.category==="capture") return `${m.what||"?"} ${m.direction||""}${m.party?(m.direction==="lost"?" to ":" from ")+m.party:""}`;
+  if(m.category==="sea") return m.seaKind||"sea";
+  return "";
+}
 const catOf = cp => cp.category || ((cp.reasons||[]).includes("request")?"request":(cp.reasons||[]).includes("manual")?"manual":(cp.reasons||[]).includes("change")?"change":"sweep");
 const st = { plan:null, profile:null, skim:null, sel:null, collecting:false, gid:null, dur:0, mode:"coach", ann:null, caps:[], notes:[], reqs:[], placing:false, zoom:1,
-  capturing:false, stopCap:false, recording:false };
+  capturing:false, stopCap:false, recording:false, upgradeP:Promise.resolve(), hudbox:null };
 
 
 // ---------- utils ----------
@@ -354,16 +381,16 @@ async function openGame(gid){
   setStatus("Saved results · "+gid); ls.set("tt_last",{gid});
   await load(); st.vt=Math.min(st.dur, +(ls.get("tt_pos_"+gid)||0)); showStill(); sizeScreen(); draw();
 }
-$("#reopen").onclick=async()=>{
-  const h=st.lastHandle;
-  if(h){ try{ let p2=await h.queryPermission?.({mode:"read"}); if(p2!=="granted") p2=await h.requestPermission?.({mode:"read"});
-      if(p2==="granted"){ loadFile(await h.getFile(),h); return; } }catch{} toast("Couldn't reopen it. Pick the file instead."); }
-  pickVideo();
-};
+// Every "open / reopen / choose video" opens the file explorer. Reopen starts it in the folder the video was last opened from.
+// The explorer is opened straight from the click (browsers refuse it after any waiting). The picker id makes the
+// browser reopen the folder used last time, so "Reopen" lands next to the game's video.
+$("#reopen").onclick=()=>pickVideo();
 $("#otherVid").onclick=()=>pickVideo();
-async function pickVideo(){
-  if(window.showOpenFilePicker){ try{ const [h]=await showOpenFilePicker({types:[{description:"Video",accept:{"video/*":[".mp4",".webm",".mkv",".mov"]}}]}); loadFile(await h.getFile(),h); }catch{} return; }
-  $("#file").click();
+function pickVideo(){
+  if(!window.showOpenFilePicker){ $("#file").click(); return; }   // Firefox, Safari: the classic file dialog
+  showOpenFilePicker({id:"dcut-video", types:[{description:"Video",accept:{"video/*":[".mp4",".webm",".mkv",".mov"]}}]})
+    .then(async([h])=>loadFile(await h.getFile(),h))
+    .catch(e=>{ if(e?.name!=="AbortError"){ toast("The file explorer didn't open here, so using the basic file dialog."); $("#file").click(); } });
 }
 async function refreshGames(){
   try{ const {games}=await api("games"); const sel=$("#gamePick"); const cur=st.gid; sel.textContent="";
@@ -416,7 +443,7 @@ function loadFile(f,handle){
     st.dur = vid.duration;
     $("#drop").hidden = true; screen.hidden = false; $("#transport").hidden = false; $("#tlwrap").hidden = false;
     $("#recTo").placeholder = fmt(st.dur);
-    $("#runCap").disabled = false; $("#recBtn").disabled = false; $("#runSkim").disabled=false; $("#addMoment").disabled=false; $("#approve").disabled=false;
+    $("#runCap").disabled = false; $("#hudRun").disabled = false; $("#recBtn").disabled = false; $("#runSkim").disabled=false; $("#addMoment").disabled=false; $("#approve").disabled=false;
     $("#capMsg").textContent = `${fmt(st.dur)} long, ${vid.videoWidth}×${vid.videoHeight}. Ready to capture.`;
     setStatus(f.name); sizeScreen(); await load(); draw();
     if(st.caps.length||st.skim||st.plan?.moments?.length){ $("#capMsg").textContent=doneSummary(); if(!match) toast(`${st.gid}: ${doneSummary()}`); }
@@ -453,10 +480,25 @@ async function load(){
     const gt=st.plan.gameType||$("#gtype").value.trim();
     if(document.activeElement!==$("#gtype")) $("#gtype").value=gt;
     if(document.activeElement!==$("#brief")) $("#brief").value=st.plan.brief||"";
+    if(document.activeElement!==$("#buildAfter")) $("#buildAfter").value=buildAfter();
     if(gt && /^[A-Za-z0-9_-]+$/.test(gt)){ try{ st.profile=(await api(`profile/${encodeURIComponent(gt)}`)).profile; }catch{} }
     if(st.still){ st.dur=Math.max(1, st.skim?.duration||0, ...st.caps.map(c=>c.t), ...(st.plan?.moments||[]).map(m=>m.t), ...(st.ann?.notes||[]).map(n=>n.t1||0))+0.5; showStill(); sizeScreen(); }
-    renderAnnInfo(); renderThumbs(); renderNotes(); renderMsgs(); renderPlan(); draw();
+    if(gt && /^[A-Za-z0-9_-]+$/.test(gt)){ try{ st.hudbox=(await api(`hudbox/${encodeURIComponent(gt)}`)).hudbox; }catch{} }
+    renderAnnInfo(); renderThumbs(); renderNotes(); renderMsgs(); renderPlan(); renderHud(); draw();
+    if(st.upgradedFor!==st.gid){ st.upgradedFor=st.gid; st.upgradeP=runUpgrade(st.gid); }
   }catch(e){ if(e.code!=="unauthorized") toast("Couldn't load saved data: "+e.message); }
+}
+// One-time records upgrade: number everything saved before the record system, in video-time order.
+async function runUpgrade(gid){
+  const g=encodeURIComponent(gid); let total=0;
+  try{
+    for(let k=0;k<300;k++){
+      const r=await api(`evidence/${g}/upgrade`,{method:"POST"}); total+=r.numbered||0;
+      if(r.done) break;
+      $("#capMsg").textContent=`Filing earlier evidence: ${total} numbered, ${r.remaining} to go. Keep this page open.`;
+    }
+    if(total){ toast(`Filed ${total} earlier items as numbered evidence.`); $("#capMsg").textContent=`Filed ${total} earlier items as numbered evidence, in time order.`; if(st.gid===gid) await load(); }
+  }catch(e){ if(e.code!=="unauthorized") toast("Couldn't number earlier evidence yet: "+e.message+". It retries next time."); st.upgradedFor=null; }
 }
 setInterval(()=>{ if(document.visibilityState==="visible" && !st.capturing && !st.recording && !st.collecting && !st.skimming && !tlDrag) load(); },20000);
 
@@ -494,6 +536,7 @@ document.addEventListener("keydown", e => {
   else if(k===","){ vid.pause(); vid.currentTime-=1/30; }
   else if(k==="s"||k==="S"){ captureNow(); }
   else if(k==="n"||k==="N"){ startPlacing(); }
+  else if(k==="b"||k==="B"){ e.preventDefault(); startBuild(); }
 });
 
 // ---------- tabs ----------
@@ -547,7 +590,7 @@ function drawOverlay(c,W,H,t,mode,anim){
   if(mode==="off") return;
   anim = anim ?? t;
   const s=Math.max(.85,W/1280), pulse=.5+.5*Math.sin(anim*2*Math.PI*1.3);
-  if(mode==="coach"){ drawCoach(c,W,H,t,s,pulse,anim); drawScore(c,W,H,t,s,anim); } else drawHood(c,W,H,t,s);
+  if(mode==="coach"){ drawCoach(c,W,H,t,s,pulse,anim); drawPlanCallouts(c,W,H,t,s); drawScore(c,W,H,t,s,anim); } else drawHood(c,W,H,t,s);
   if(st.holding){ label(c,W/2,H-70*s,"❚❚ held: "+(st.holding.text||"").slice(0,60),{size:Math.round(12*s),weight:700,fg:COL.ink,bg:COL.white,pad:Math.round(6*s),maxw:600*s,anchor:"lt"}); }
   // header chip
   const col = mode==="hood"?COL.claude:COL.you, title = mode==="hood"?"UNDER THE HOOD · what Claude looked at":"COACH · where your eyes should go";
@@ -686,6 +729,7 @@ function draw(){
   $("#tc").textContent = fmt(t)+" / "+fmt(st.dur);
   const c=ov.getContext("2d"); c.clearRect(0,0,ov.width,ov.height);
   drawOverlay(c,ov.width,ov.height,t,st.mode,t+(st.holdExtra||0));
+  drawHudBox(c,ov.width,ov.height);
   drawTimeline(t);
 }
 function view(){ const span=st.dur/st.zoom; let a=(vid.currentTime||0)-span/2; a=Math.max(0,Math.min(st.dur-span,a)); return [a,span]; }
@@ -719,8 +763,15 @@ function drawTimeline(t){
   const byId=Object.fromEntries((plan.moments||[]).map(m=>[m.id,m]));
   for(const m of plan.moments||[]){ const q=m.pair&&byId[m.pair]; if(!q) continue; const xa=X(m.t), xb=X(q.t), yb=y0(0)+hh;
     c.strokeStyle="rgba(255,186,48,.75)"; c.lineWidth=1.5*d; c.beginPath(); c.moveTo(xa,yb-hh*.5); c.quadraticCurveTo((xa+xb)/2,y0(0)-2*d,xb,yb-hh*.5); c.stroke(); }
+  // build: before (t-2) -> placement (t) -> after-check (t+N) linked by a magenta arc
+  const ba=buildAfter();
+  for(const m of plan.moments||[]){ if(m.category!=="build") continue; const xa=X(m.t), xb=X(m.t+ba), xp=X(Math.max(0,m.t-2)), yb=y0(0)+hh;
+    c.strokeStyle="rgba(255,95,210,.8)"; c.lineWidth=1.5*d; c.beginPath(); c.moveTo(xa,yb-hh*.5); c.quadraticCurveTo((xa+xb)/2,y0(0)-2*d,xb,yb-hh*.5); c.stroke();
+    c.fillStyle="rgba(255,95,210,.8)"; c.fillRect(xp-.6*d,yb-hh*.35,1.2*d,hh*.35); c.fillRect(xb-1*d,yb-hh*.5,2*d,hh*.5); }
   for(const m of plan.moments||[]){ glyph(c,X(m.t),y0(0)+hh,hh,d,m.category,m.by,m.priority,st.sel===m.id);
-    if(m.locked){ c.fillStyle="#f5f7fa"; c.fillRect(X(m.t)-2*d,y0(0)-1*d,4*d,3*d); } }
+    if(m.locked){ c.fillStyle="#f5f7fa"; c.fillRect(X(m.t)-2*d,y0(0)-1*d,4*d,3*d); }
+    if(m.category==="build"){ const L=BUILD_LETTER[m.buildType]||"O", lx=X(m.t)+7*d, ly=y0(0)+hh*.35;
+      c.font=`800 ${12*d}px Barlow, sans-serif`; c.textAlign="left"; c.textBaseline="middle"; c.lineWidth=3*d; c.strokeStyle="#0d1014"; c.strokeText(L,lx,ly); c.fillStyle=CAT.build.c; c.fillText(L,lx,ly); } }
   // captured
   for(const cp of st.caps) glyph(c,X(cp.t),y0(1)+hh,hh,d,catOf(cp),cp.by||(catOf(cp)==="request"||catOf(cp)==="manual"?"you":"auto"),cp.priority||(catOf(cp)==="sweep"?4:3),false);
   for(const sm of st.ann?.samples||[]){ const x=X(sm); c.fillStyle="rgba(64,214,255,.35)"; c.fillRect(x-.5*d,y0(1),1*d,hh*.3); }
@@ -772,13 +823,17 @@ async function storeCapture(t, reasons, extra={}, v=probe){
   if(!online){ showKey(true); return false; }
   const id=extra.id||capId(t);
   if(st.caps.some(c=>c.id===id)) return false;
+  await st.upgradeP;   // older evidence is numbered first, so it keeps the lower exhibit numbers
+  const capturedAt=new Date().toISOString();
   const {blob,w,h}=await grabBlob(v); const med=await grabMed(v);
-  const meta={id, t:+t.toFixed(3), clock:fmt(t), reasons, protocol:PROTO.v, w, h, source:st.file||"", ...extra};
+  const meta={id, t:+t.toFixed(3), clock:fmt(t), reasons, protocol:PROTO.v, w, h, source:st.file||"", videoFp:st.fp||"", capturedAt, ...extra};
   const fd=new FormData(); fd.set("meta",JSON.stringify(meta)); fd.set("full",blob,id+".jpg"); if(med) fd.set("med",med,id+"_m.jpg");
+  let res=null;
   for(let k=0;k<3;k++){
-    try{ await api(`captures/${encodeURIComponent(st.gid)}`,{method:"POST",body:fd}); break; }
+    try{ res=await api(`captures/${encodeURIComponent(st.gid)}`,{method:"POST",body:fd}); break; }
     catch(e){ if(k===2||e.code==="unauthorized"||e.code===413) throw e; await new Promise(r=>setTimeout(r,1500*(k+1))); }
   }
+  Object.assign(meta,{exhibit:res?.exhibit||null, seq:res?.seq||null, file:res?.file||null});
   st.caps.push(meta); st.caps.sort((a,b)=>a.t-b.t);
   return true;
 }
@@ -827,7 +882,9 @@ async function runProtocol(onlyRules){
     }
     $("#capMsg").textContent=`${st.stopCap?"Stopped":"Done"}. This run added ${saved} new screenshots; ${skipped} were already saved. Folder ${st.gid}, protocol ${PROTO.v}. ${doneSummary()}`;
   }catch(e){ $("#capMsg").textContent="Stopped by an error: "+(e.message||e.code)+". Run again to continue; it skips what's done."; }
+  const stopped=st.stopCap;
   st.capturing=false; $("#runCap").disabled=false; $("#stopCap").hidden=true; renderThumbs(); draw();
+  if(!onlyRules && !stopped && $("#hudAuto").checked) runHud();
 }
 $("#runCap").onclick=()=>runProtocol();
 $("#stopCap").onclick=()=>st.stopCap=true;
@@ -837,10 +894,10 @@ function renderThumbs(){
   $("#capCount").textContent = st.caps.length?`(${st.caps.length})`:"";
   if(!st.caps.length){ box.appendChild(el("div","empty","None yet for this game.")); return; }
   for(const cp of st.caps){
-    const b=el("button","thumb"); b.title=`${cp.clock} · ${(cp.reasons||[]).join(", ")}${cp.run?" · "+cp.run:""}`;
+    const b=el("button","thumb"); b.title=`${cp.file||cp.id}\n${cp.clock} · ${(cp.reasons||[]).join(", ")}${cp.run?" · "+cp.run:""}`;
     const img=new Image(); img.alt=""; thumbSrc(cp.id).then(u=>img.src=u).catch(()=>{}); b.appendChild(img);
     const dot=el("i","r"); dot.style.background=CAT[catOf(cp)]?.c||COL.claude; b.appendChild(dot);
-    b.appendChild(el("span",null,cp.clock+" "+(cp.reasons||[]).join("+")));
+    b.appendChild(el("span",null,(cp.seq?"#"+String(cp.seq).padStart(4,"0")+" ":"")+cp.clock+" "+(cp.reasons||[]).join("+")));
     b.onclick=()=>{ vid.currentTime=cp.t; vid.pause(); draw(); };
     box.appendChild(b);
   }
@@ -872,6 +929,64 @@ $("#addMoment").onclick=()=>{ if(!st.gid) return; st.plan=st.plan||{moments:[],s
   const m={id:"u"+Date.now().toString(36), t:+vid.currentTime.toFixed(2), category:$("#newCat").value, priority:2, reason:"", by:"you", locked:true};
   st.plan.moments.push(m); st.plan.moments.sort((a,b)=>a.t-b.t); st.sel=m.id; savePlanDoc(); renderPlan(); draw();
   setTimeout(()=>document.querySelector(`#mr-${m.id}`)?.focus(),50); };
+// Extra fields for Build / Capture / Sea moments, shown under the moment's normal controls
+function momentFields(m){
+  if(!["build","capture","sea"].includes(m.category)) return null;
+  const box=el("div","ctl"), save=()=>{ m.edited="you"; savePlanDoc(); renderPlan(); draw(); };
+  const sel=(label,opts,key)=>{ const s=el("select"); s.setAttribute("aria-label",label); const o0=el("option",null,label+"…"); o0.value=""; s.append(o0);
+    opts.forEach(v=>{ const o=el("option",null,v); o.value=v; s.append(o); }); s.value=m[key]||""; s.onchange=()=>{ m[key]=s.value||undefined; save(); }; return s; };
+  const txt=(ph,key)=>{ const i=el("input"); i.type="text"; i.placeholder=ph; i.value=m[key]||""; i.onchange=()=>{ m[key]=i.value.trim()||undefined; save(); }; return i; };
+  if(m.category==="build") box.append(sel("Type",BUILD_TYPES,"buildType"), sel("Owner",OWNERS,"owner"), txt("neighbour's name, if known","ownerName"));
+  if(m.category==="capture") box.append(txt("what: city, port, factory, other or ship","what"), sel("Direction",DIRS,"direction"), txt("from or to whom","party"));
+  if(m.category==="sea") box.append(sel("Kind",SEA_KINDS,"seaKind"));
+  const spot=el("button","btn",m.x!=null?"Move spot":"Set spot"); spot.style.padding="3px 8px";
+  spot.title=m.x!=null?`At ${(+m.x).toFixed(2)}, ${(+m.y).toFixed(2)} of the frame`:"Click where it happens on the video";
+  spot.onclick=()=>{ vid.currentTime=m.t; vid.pause(); st.placingSpot=m; st.placing=true; screen.classList.add("placing"); toast("Click the spot on the video."); };
+  box.append(spot);
+  return box;
+}
+// B key: pause, ask type and owner, then click the spot. Saved as your locked Build moment.
+function startBuild(){
+  if(!st.dur||!st.gid) return; vid.pause();
+  document.querySelector(".pop.buildpop")?.remove();
+  const pop=el("form","pop buildpop"); pop.style.left="12px"; pop.style.top="12px";
+  const h=el("b",null,`Build at ${fmt(vid.currentTime)}`);
+  const ty=el("select"); ty.setAttribute("aria-label","Building type"); BUILD_TYPES.forEach(v=>{ const o=el("option",null,v); o.value=v; ty.append(o); });
+  const ow=el("select"); ow.setAttribute("aria-label","Owner"); OWNERS.forEach(v=>{ const o=el("option",null,v==="me"?"me":"a neighbour"); o.value=v; ow.append(o); });
+  const nm=el("input"); nm.type="text"; nm.placeholder="neighbour's name (if known)"; nm.hidden=true; ow.onchange=()=>nm.hidden=ow.value!=="neighbour";
+  const nt=el("input"); nt.type="text"; nt.placeholder="note (optional)";
+  const r1=el("div","row"); r1.append(ty,ow); const r2=el("div","row");
+  const ok=el("button","btn primary","Click the spot next"); ok.type="submit"; const no=el("button","btn","Cancel"); no.type="button"; no.onclick=()=>pop.remove();
+  r2.append(ok,no); pop.append(h,r1,nm,nt,r2); screen.appendChild(pop); ty.focus();
+  const t=+vid.currentTime.toFixed(2);
+  pop.onsubmit=ev=>{ ev.preventDefault(); pop.remove();
+    st.placingBuild={t, buildType:ty.value, owner:ow.value, ownerName:ow.value==="neighbour"&&nm.value.trim()?nm.value.trim():undefined, reason:nt.value.trim()};
+    st.placing=true; screen.classList.add("placing"); toast("Click where the building was placed."); };
+}
+function placeBuild(x,y){
+  const b=st.placingBuild; st.placingBuild=null; st.plan=st.plan||{moments:[],status:"draft"};
+  const m={id:"u"+Date.now().toString(36), t:b.t, category:"build", priority:2, reason:b.reason||"", by:"you", locked:true,
+    x:+x.toFixed(4), y:+y.toFixed(4), buildType:b.buildType, owner:b.owner, ...(b.ownerName?{ownerName:b.ownerName}:{})};
+  st.plan.moments.push(m); st.plan.moments.sort((a,c)=>a.t-c.t); st.sel=m.id; savePlanDoc(); renderPlan(); draw();
+  toast(`Build saved: ${momentSummary(m)} at ${fmt(m.t)}. Collect takes shots at −2 s, the moment, and +${buildAfter()} s.`);
+}
+// Coach callouts for plan moments of the new categories (ring at the spot, short label)
+function drawPlanCallouts(c,W,H,t,s){
+  const ba=buildAfter(), cues=[];
+  for(const m of st.plan?.moments||[]){
+    if(!["build","capture","sea"].includes(m.category)) continue;
+    const col=CAT[m.category].c, head=CAT[m.category].label.toUpperCase(), sum=momentSummary(m);
+    const a=fade(t,m.t,m.t+3,.3); if(a>0) cues.push({m,a,col,text:`${head}  ${sum}${m.reason?" · "+m.reason:""}`});
+    if(m.category==="build"){ const a2=fade(t,m.t+ba,m.t+ba+3,.3); if(a2>0) cues.push({m,a:a2,col,text:`AFTER ${ba}s  did max rise, gold recover, ${m.buildType||"building"} survive?`}); }
+  }
+  cues.sort((p,q)=>(p.m.priority||3)-(q.m.priority||3)).slice(0,3).forEach((q,k)=>{
+    const p=q.m.priority||3;
+    if(q.m.x!=null){ const cx=q.m.x*W, cy=q.m.y*H, r={1:34,2:26,3:20,4:14}[p]*s;
+      ring(c,cx,cy,r,q.col,q.a,{1:5,2:4,3:3,4:2}[p]*s,q.m.by!=="you"&&p>=3);
+      label(c,cx+(r+14*s)*(cx<W*.6?1:-1),cy-r-10*s,q.text,{size:Math.round(14*s),accent:q.col,alpha:q.a,maxw:300*s,anchor:(cx<W*.6?"l":"r")+"b",pad:Math.round(7*s)}); }
+    else label(c,10*s,(46+k*34)*s,q.text,{size:Math.round(14*s),accent:q.col,alpha:q.a,maxw:420*s,pad:Math.round(7*s)});
+  });
+}
 function renderPlan(){
   const box=$("#momList"); box.textContent=""; const plan=st.plan||{moments:[]};
   const ms=plan.moments||[], done=new Set(st.caps.map(c=>c.momentId).filter(Boolean));
@@ -882,7 +997,8 @@ function renderPlan(){
     const row=el("div","mom"+(st.sel===m.id?" sel":""));
     const sw=el("span","sw"+(m.by==="you"?" you":"")); sw.style.background=CAT[m.category]?.c; sw.style.borderColor=CAT[m.category]?.c;
     const tb=el("button","tb",fmt(m.t)); tb.onclick=()=>{ st.sel=m.id; vid.currentTime=m.t; vid.pause(); renderPlan(); draw(); };
-    const lab=el("span",null,(CAT[m.category]?.label||m.category)+(done.has(m.id)?" · captured":""));
+    const sum=momentSummary(m);
+    const lab=el("span",null,(CAT[m.category]?.label||m.category)+(sum?" · "+sum:"")+(done.has(m.id)?" · captured":""));
     const who=el("span","who",(m.by==="you"?"you":"claude")+(m.locked?" · locked":""));
     const ctl=el("div","ctl");
     const cs=el("select"); cs.setAttribute("aria-label","Category"); MOMENT_CATS.forEach(k=>{const o=el("option",null,CAT[k].label);o.value=k;cs.append(o);}); cs.value=m.category;
@@ -893,12 +1009,13 @@ function renderPlan(){
     const lk=el("button","btn",m.locked?"Unlock":"Lock"); lk.style.padding="3px 8px"; lk.onclick=()=>{ m.locked=!m.locked; savePlanDoc(); renderPlan(); draw(); };
     const del=el("button","x","✕"); del.setAttribute("aria-label","Delete moment"); del.onclick=()=>{ deletedMoments.add(m.id); st.plan.moments=st.plan.moments.filter(x=>x!==m); savePlanDoc(); renderPlan(); draw(); };
     ctl.append(cs,ps,rs,lk);
-    row.append(sw,tb,lab,who,ctl); row.lastChild.after(del); box.append(row);
+    const ext=momentFields(m);
+    row.append(sw,tb,lab,who,ctl); if(ext) row.append(ext); row.lastChild.after(del); box.append(row);
   }
 }
 async function postCrops(id){
   const regs=st.profile?.regions||[]; if(!regs.length) return 0;
-  const fd=new FormData(); let n=0;
+  const fd=new FormData(); let n=0; fd.set("capturedAt",new Date().toISOString());
   for(const r of regs){ if(!Array.isArray(r.box)||!/^[A-Za-z0-9_-]{1,40}$/.test(r.id||"")) continue;
     const [bx,by,bw,bh]=r.box, W=probe.videoWidth, H=probe.videoHeight, sx=Math.max(0,bx*W), sy=Math.max(0,by*H), sw=Math.min(W-sx,bw*W), sh=Math.min(H-sy,bh*H);
     if(sw<4||sh<4) continue; const sc=Math.min(2,900/sw);
@@ -915,12 +1032,20 @@ $("#approve").onclick=async()=>{
   st.plan.status="approved"; savePlanDoc();
   let saved=0, crops=0; const run="collect "+new Date().toISOString().slice(0,16).replace("T"," ");
   try{
+    const ba=buildAfter();
     for(let k=0;k<ms.length;k++){
       if(st.stopCol) break; const m=ms[k];
-      await seek(probe,m.t);
-      const cid=("m-"+m.id).slice(0,64);
-      const ok=await storeCapture(m.t,[m.category],{run,id:cid,category:m.category,by:m.by||"claude",priority:m.priority||3,momentId:m.id});
-      if(ok){ saved++; crops+=await postCrops(cid); }
+      // a Build gets three shots: before (t-2), at (t), after-check (t+N), linked by momentId and phase
+      const shots=m.category==="build"
+        ? [["before",Math.max(0,m.t-2),"-b"],["at",m.t,""],["after",Math.min(st.dur-0.05,m.t+ba),"-a"]]
+        : [[null,m.t,""]];
+      for(const [phase,t,suf] of shots){
+        if(st.stopCol) break;
+        await seek(probe,t);
+        const cid=("m-"+m.id).slice(0,62)+suf;
+        const ok=await storeCapture(t,phase?[m.category,phase]:[m.category],{run,id:cid,category:m.category,by:m.by||"claude",priority:m.priority||3,momentId:m.id,...(phase?{phase}:{})});
+        if(ok){ saved++; crops+=await postCrops(cid); }
+      }
       $("#colBar").style.width=((k+1)/ms.length*100)+"%"; $("#colMsg").textContent=`${k+1}/${ms.length} moments · ${saved} new screenshots · ${crops} close-ups`;
     }
     if(!st.stopCol){ st.plan.status="collected"; savePlanDoc(); }
@@ -929,12 +1054,15 @@ $("#approve").onclick=async()=>{
   st.collecting=false; $("#approve").disabled=false; $("#stopCol").hidden=true; renderPlan(); renderThumbs(); draw();
 };
 $("#stopCol").onclick=()=>st.stopCol=true;
+$("#buildAfter").value=buildAfter();
+$("#buildAfter").onchange=e=>{ const v=Math.round(+e.target.value); if(!(v>=1&&v<=600)){ e.target.value=buildAfter(); toast("Use 1 to 600 seconds."); return; }
+  ls.set("tt_buildAfter",v); if(st.plan){ st.plan.buildAfter=v; savePlanDoc(); } draw(); toast(`Build after-check set to ${v} s.`); };
 
 // ---------- skim (stage 0): 1 frame/s, 30 per contact sheet ----------
 $("#runSkim").onclick=async()=>{
   if(!needVideo()) return;
   if(!online){ showKey(true); return; } if(st.skimming) return;
-  st.skimming=true; $("#runSkim").disabled=true;
+  st.skimming=true; $("#runSkim").disabled=true; await st.upgradeP;
   const per=30, cols=6, rows=5, cw=320, ch=180, n=Math.ceil(st.dur), sheets=Math.ceil(n/per);
   const sheet=document.createElement("canvas"); sheet.width=cols*cw; sheet.height=rows*ch; const sc=sheet.getContext("2d");
   const idx={fps:1, perSheet:per, cols, rows, cell:[cw,ch], sheets, duration:+st.dur.toFixed(2), times:[], diffs:[]};
@@ -959,6 +1087,7 @@ $("#runSkim").onclick=async()=>{
       }
       const blob=await new Promise(r=>sheet.toBlob(r,"image/jpeg",0.8));
       const fd=new FormData(); fd.set("n",String(s2)); fd.set("sheet",blob,`s${s2}.jpg`); fd.set("index",JSON.stringify(idx));
+      fd.set("capturedAt",new Date().toISOString()); fd.set("videoFp",st.fp||""); fd.set("source",st.file||"");
       await api(`skim/${encodeURIComponent(st.gid)}`,{method:"POST",body:fd});
     }
     $("#skimBar").style.width="100%"; $("#skimMsg").textContent=`Done: ${sheets} contact sheets. Next, save your brief and ask Claude to plan.`;
@@ -966,13 +1095,166 @@ $("#runSkim").onclick=async()=>{
   st.skimming=false; $("#runSkim").disabled=false;
 };
 
+// ---------- HUD strip: the HUD region every 1 s, native pixels, 30 s per strip image ----------
+const HUD={every:1, per:30, labelW:112, q:0.95, v:"hud/1"};
+function hudBox(){
+  const r=(st.profile?.regions||[]).find(x=>Array.isArray(x.box)&&(x.id==="hud"||/\bhud\b/i.test(x.label||"")));
+  if(r) return {box:r.box, from:"from the game profile"};
+  if(st.hudbox?.box) return {box:st.hudbox.box, from:"drawn by you"};
+  return null;
+}
+function renderHud(){ const hb=hudBox(); $("#hudSrc").textContent=hb?`(box ${hb.from})`:"(no box yet)";
+  $("#hudDraw").textContent=hb?"Redraw HUD box":"Draw HUD box"; }
+try{ $("#hudAuto").checked=!!ls.get("tt_hud"); }catch{}
+$("#hudAuto").onchange=e=>ls.set("tt_hud",e.target.checked);
+function drawHudBox(c,W,H){
+  const b=st.hudDraft||(st.hudShowUntil>Date.now()?hudBox()?.box:null); if(!b) return;
+  c.save(); c.strokeStyle=COL.claude; c.lineWidth=2; c.setLineDash([6,4]); c.strokeRect(b[0]*W,b[1]*H,b[2]*W,b[3]*H); c.setLineDash([]);
+  c.fillStyle=COL.claude; c.font="700 13px Barlow, sans-serif"; c.textBaseline="bottom"; c.fillText("HUD",b[0]*W+2,b[1]*H-3); c.restore();
+}
+$("#hudDraw").onclick=()=>{
+  if(!st.dur){ toast("Open a video or saved game first."); return; }
+  const gt=$("#gtype").value.trim(); if(!/^[A-Za-z0-9_-]+$/.test(gt)){ toast("Set the game type on the Plan tab first."); return; }
+  vid.pause(); st.drawingHud=true; screen.classList.add("placing"); toast("Drag a box around the HUD (troops, max, +/s).");
+};
+{ let p0=null; const pos=e=>{ const r=ov.getBoundingClientRect(); return [Math.max(0,Math.min(1,(e.clientX-r.left)/r.width)),Math.max(0,Math.min(1,(e.clientY-r.top)/r.height))]; };
+  ov.addEventListener("pointerdown",e=>{ if(!st.drawingHud) return; ov.setPointerCapture(e.pointerId); p0=pos(e); st.hudDraft=[p0[0],p0[1],0,0]; draw(); });
+  ov.addEventListener("pointermove",e=>{ if(!st.drawingHud||!p0) return; const p=pos(e); st.hudDraft=[Math.min(p0[0],p[0]),Math.min(p0[1],p[1]),Math.abs(p[0]-p0[0]),Math.abs(p[1]-p0[1])]; draw(); });
+  ov.addEventListener("pointerup",async()=>{ if(!st.drawingHud||!p0) return; const b=st.hudDraft; p0=null; st.drawingHud=false; st.hudJustDrew=true; screen.classList.remove("placing");
+    if(!b||b[2]<0.01||b[3]<0.005){ st.hudDraft=null; draw(); toast("That box was too small. Press Draw HUD box and drag again."); return; }
+    const gt=$("#gtype").value.trim();
+    try{ await api(`hudbox/${encodeURIComponent(gt)}`,{method:"PUT",headers:{"content-type":"application/json"},body:JSON.stringify({box:b})});
+      st.hudbox={box:b}; toast(hudBox()?.from==="from the game profile"?"Saved, but the game profile's HUD region still takes priority.":`HUD box saved for ${gt}. You only need to do this once.`); }
+    catch(e){ toast("Couldn't save the HUD box: "+e.message); }
+    st.hudDraft=null; st.hudShowUntil=Date.now()+4000; renderHud(); draw(); setTimeout(draw,4100); }); }
+async function runHud(){
+  if(!needVideo()) return; if(!online){ showKey(true); return; }
+  if(st.hudding||st.capturing) return;
+  const hb=hudBox(); if(!hb){ toast("Draw the HUD box first."); return; }
+  st.hudding=true; st.stopHud=false; $("#hudRun").disabled=true; $("#hudStop").hidden=false; await st.upgradeP;
+  const g=encodeURIComponent(st.gid), W=probe.videoWidth, H=probe.videoHeight, [bx,by,bw,bh]=hb.box;
+  const sx=Math.round(bx*W), sy=Math.round(by*H), sw=Math.max(2,Math.min(W-sx,Math.round(bw*W))), sh=Math.max(2,Math.min(H-sy,Math.round(bh*H)));
+  const rowH=sh+2, n=Math.ceil(st.dur/HUD.per), run="hud "+new Date().toISOString().slice(0,16).replace("T"," ");
+  let have={}; try{ const ix=(await api(`hud/${g}`)).hud; if(ix && JSON.stringify(ix.box)===JSON.stringify(hb.box)) have=ix.batches||{}; }catch{}
+  let made=0, kept=0;
+  try{
+    for(let b=0;b<n;b++){
+      if(st.stopHud) break;
+      const t0=b*HUD.per, times=[]; for(let t=t0;t<Math.min(st.dur,t0+HUD.per);t+=HUD.every) times.push(t);
+      if(have[b]?.count===times.length){ kept++; continue; }
+      const cv=document.createElement("canvas"); cv.width=HUD.labelW+sw; cv.height=rowH*times.length; const c=cv.getContext("2d");
+      c.fillStyle="#000"; c.fillRect(0,0,cv.width,cv.height); c.imageSmoothingEnabled=false;
+      for(let k=0;k<times.length;k++){
+        if(st.stopHud) break;
+        await seek(probe,times[k]); const y=k*rowH+1;
+        c.drawImage(probe,sx,sy,sw,sh,HUD.labelW,y,sw,sh);
+        c.fillStyle="#fff"; c.font=`600 ${Math.max(10,Math.min(16,rowH-4))}px JetBrains Mono, monospace`; c.textBaseline="middle"; c.fillText(fmt(times[k]),6,y+sh/2);
+        $("#hudBar").style.width=((b*HUD.per+k+1)/st.dur*100)+"%"; $("#hudMsg").textContent=`${fmt(times[k])} of ${fmt(st.dur)} · strip ${b+1}/${n}`;
+      }
+      if(st.stopHud) break;
+      let blob=await new Promise(r=>cv.toBlob(r,"image/jpeg",HUD.q)); if(blob.size>5.4e6) blob=await new Promise(r=>cv.toBlob(r,"image/jpeg",0.88));
+      const fd=new FormData(); fd.set("n",String(b)); fd.set("strip",blob,`b${b}.jpg`); fd.set("capturedAt",new Date().toISOString());
+      fd.set("info",JSON.stringify({t0, every:HUD.every, count:times.length, times, box:hb.box, rowH, labelW:HUD.labelW, perBatch:HUD.per, protocol:HUD.v, source:st.file||"", videoFp:st.fp||"", run}));
+      await api(`hud/${g}`,{method:"POST",body:fd}); made++;
+    }
+    $("#hudMsg").textContent=`${st.stopHud?"Stopped":"Done"}. ${made} new strip${made===1?"":"s"}${kept?`, ${kept} already saved`:""}. Each strip holds ${HUD.per} s of HUD, one row per second. Claude reads them with get_evidence_log and get_exhibits.`;
+    if(!st.stopHud) $("#hudBar").style.width="100%";
+  }catch(e){ $("#hudMsg").textContent="HUD strip stopped by an error: "+(e.message||e.code)+". Run again to continue; finished strips are kept."; }
+  st.hudding=false; $("#hudRun").disabled=false; $("#hudStop").hidden=true;
+}
+$("#hudRun").onclick=()=>runHud();
+$("#hudStop").onclick=()=>st.stopHud=true;
+
+// ---------- evidence: log, CSV, ZIP export (store-only ZIP, no outside library) ----------
+const CRC=(()=>{ const t=new Uint32Array(256); for(let n=0;n<256;n++){ let c=n; for(let k=0;k<8;k++) c=c&1?0xEDB88320^(c>>>1):c>>>1; t[n]=c>>>0; } return t; })();
+function crc32(u){ let c=0xFFFFFFFF; for(let i=0;i<u.length;i++) c=CRC[(c^u[i])&255]^(c>>>8); return (c^0xFFFFFFFF)>>>0; }
+function makeZip(){
+  const parts=[], cd=[], enc=new TextEncoder(); let off=0, n=0;
+  return {
+    add(name,u8,when){
+      const nm=enc.encode(name), crc=crc32(u8), d=when instanceof Date&&!isNaN(when)?when:new Date();
+      const time=(d.getHours()<<11)|(d.getMinutes()<<5)|(d.getSeconds()>>1), date=((d.getFullYear()-1980)<<9)|((d.getMonth()+1)<<5)|d.getDate();
+      const h=new DataView(new ArrayBuffer(30));
+      h.setUint32(0,0x04034b50,true); h.setUint16(4,20,true); h.setUint16(6,0x0800,true); h.setUint16(8,0,true); h.setUint16(10,time,true); h.setUint16(12,date,true);
+      h.setUint32(14,crc,true); h.setUint32(18,u8.length,true); h.setUint32(22,u8.length,true); h.setUint16(26,nm.length,true); h.setUint16(28,0,true);
+      parts.push(h.buffer,nm,new Blob([u8]));
+      const c=new DataView(new ArrayBuffer(46));
+      c.setUint32(0,0x02014b50,true); c.setUint16(4,20,true); c.setUint16(6,20,true); c.setUint16(8,0x0800,true); c.setUint16(10,0,true); c.setUint16(12,time,true); c.setUint16(14,date,true);
+      c.setUint32(16,crc,true); c.setUint32(20,u8.length,true); c.setUint32(24,u8.length,true); c.setUint16(28,nm.length,true); c.setUint32(42,off,true);
+      cd.push(c.buffer,nm); off+=30+nm.length+u8.length; n++;
+    },
+    blob(){ const size=cd.reduce((a,p)=>a+p.byteLength,0), e=new DataView(new ArrayBuffer(22));
+      e.setUint32(0,0x06054b50,true); e.setUint16(8,n,true); e.setUint16(10,n,true); e.setUint32(12,size,true); e.setUint32(16,off,true);
+      return new Blob([...parts,...cd,e.buffer],{type:"application/zip"}); }
+  };
+}
+const hex=buf=>[...new Uint8Array(buf)].map(x=>x.toString(16).padStart(2,"0")).join("");
+function saveBlob(blob,name){ const url=URL.createObjectURL(blob), a=document.createElement("a"); a.href=url; a.download=name; document.body.append(a); a.click(); a.remove(); setTimeout(()=>URL.revokeObjectURL(url),10000); }
+async function refreshEvidence(){
+  if(!st.gid||!online) return null;
+  try{ const r=await api(`evidence/${encodeURIComponent(st.gid)}`); const act=r.items.filter(x=>x.status==="active").length;
+    $("#evCount").textContent=`(${act} filed${r.upgraded?"":" · numbering earlier items"})`; return r; }catch{ return null; }
+}
+document.querySelector('.tabs button[data-tab="out"]').addEventListener("click",()=>refreshEvidence());
+$("#evCsv").onclick=async()=>{
+  if(!st.gid){ toast("Open a game first."); return; } if(!online){ showKey(true); return; }
+  try{ await st.upgradeP; const r=await api(`evidence/${encodeURIComponent(st.gid)}/csv`); saveBlob(await r.blob(),`${st.gid}_evidence_log.csv`); toast("Evidence log saved to your Downloads."); }
+  catch(e){ toast("Couldn't get the log: "+e.message); }
+};
+$("#evZip").onclick=async()=>{
+  if(!st.gid){ toast("Open a game first."); return; } if(!online){ showKey(true); return; }
+  if(st.zipping) return; st.zipping=true; $("#evZip").disabled=true;
+  const gid=st.gid, g=encodeURIComponent(gid), dir=`${gid}_evidence/`;
+  try{
+    await st.upgradeP;
+    $("#evMsg").textContent="Reading the evidence log…";
+    const log=await refreshEvidence(); if(!log) throw {message:"couldn't read the log"};
+    const items=log.items.filter(r=>r.status==="active"&&r.file&&r.key), skipped=log.items.filter(r=>r.status!=="active");
+    if(!items.length){ $("#evMsg").textContent="Nothing filed for this game yet."; return; }
+    const zip=makeZip(), bad=[]; let done=0, bytes=0, next=0;
+    async function worker(){
+      while(next<items.length){ const r=items[next++]; let buf=null;
+        for(let k=0;k<4&&!buf;k++){ try{ buf=await (await api(`evidence/${g}/file/${encodeURIComponent(r.file)}`)).arrayBuffer(); }
+          catch(e){ if(e.code===404) break; await new Promise(res=>setTimeout(res,1500*(k+1))); } }
+        if(!buf){ bad.push(`${r.file}: could not be downloaded`); }
+        else { if(hex(await crypto.subtle.digest("SHA-256",buf))!==r.sha256) bad.push(`${r.file}: SHA-256 does not match the custody record`);
+          zip.add(dir+r.file,new Uint8Array(buf),new Date(r.capturedAt)); bytes+=buf.byteLength; }
+        done++; $("#evBar").style.width=(done/items.length*100)+"%"; $("#evMsg").textContent=`${done}/${items.length} files · ${(bytes/1e6).toFixed(0)} MB`;
+      }
+    }
+    await Promise.all([worker(),worker(),worker(),worker()]);
+    const csv=new Uint8Array(await (await api(`evidence/${g}/csv`)).arrayBuffer());
+    zip.add(dir+`${gid}_evidence_log.csv`,csv,new Date());
+    const now=new Date().toISOString();
+    const readme=[`Evidence export for game ${gid}`, `Exported ${now} (UTC) from throw.tools Director's Cut, records/1.`, "",
+      "File names: <GAME>_<exhibit>_t<video seconds>_<why taken>_<region>.jpg",
+      "  exhibit   4-digit exhibit number, in the order items were filed. Never reused or renumbered.",
+      "  t         video time in seconds, to 0.1 s (t0123.4 = 2:03.4 into the recording).",
+      "  why       sweep, change, manual, request, decision, outcome, threat, opportunity, check, skim or hud.",
+      "  region    full = whole frame; otherwise the close-up region; sheet = skim contact sheet; hud = HUD strip (one row per second).",
+      "", `${gid}_evidence_log.csv lists every item in exhibit order with its chain-of-custody record:`,
+      "video fingerprint, source file, capture date-time group (Zulu), SHA-256 of the image bytes, who placed it, priority, run, protocol and size.",
+      "", `Files in this ZIP: ${items.length - bad.filter(b=>/could not/.test(b)).length}. Every image's SHA-256 was checked against its record while exporting.`,
+      bad.length?"PROBLEMS:\n"+bad.map(b=>"  "+b).join("\n"):"All hashes matched.",
+      skipped.length?`\nNot included: ${skipped.length} superseded or void record(s). They stay in the log; a superseded image was replaced by a redone one.`:""].join("\r\n");
+    zip.add(dir+"README.txt",new TextEncoder().encode(readme),new Date());
+    $("#evMsg").textContent="Building the ZIP…";
+    saveBlob(zip.blob(),`${gid}_evidence_${now.slice(0,10)}.zip`);
+    $("#evMsg").textContent=`Saved ${gid}_evidence_${now.slice(0,10)}.zip to your Downloads: ${items.length} files, ${(bytes/1e6).toFixed(0)} MB.${bad.length?` ${bad.length} problem(s), listed in README.txt.`:" All hashes matched."}`;
+  }catch(e){ $("#evMsg").textContent="Export stopped: "+(e.message||e.code); }
+  finally{ st.zipping=false; $("#evZip").disabled=false; }
+};
+
 // ---------- notes ----------
 function startPlacing(){ if(!st.dur) return; vid.pause(); st.placing=true; screen.classList.add("placing"); toast("Click the spot on the video for your note."); }
 $("#addNote").onclick=startPlacing;
 ov.addEventListener("click", e=>{
+  if(st.drawingHud||st.hudJustDrew){ st.hudJustDrew=false; return; }
   if(!st.placing) { vid.paused?vid.play():vid.pause(); return; }
   st.placing=false; screen.classList.remove("placing");
   const r=ov.getBoundingClientRect(), x=(e.clientX-r.left)/r.width, y=(e.clientY-r.top)/r.height, t=vid.currentTime;
+  if(st.placingBuild){ placeBuild(x,y); return; }
+  if(st.placingSpot){ const m=st.placingSpot; st.placingSpot=null; m.x=+x.toFixed(4); m.y=+y.toFixed(4); m.edited="you"; savePlanDoc(); renderPlan(); draw(); toast("Spot saved."); return; }
   const pop=el("form","pop"); pop.style.left=Math.min(r.width-310,Math.max(4,e.clientX-r.left))+"px"; pop.style.top=Math.min(r.height-200,Math.max(4,e.clientY-r.top+12))+"px";
   const ta=el("textarea"); ta.placeholder="What's here? (e.g. Asy massing on my border)"; ta.id="noteText"; ta.style.minHeight="56px";
   const row=el("div","row");

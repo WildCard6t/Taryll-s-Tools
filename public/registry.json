@@ -111,6 +111,18 @@
               "name": "get_crops",
               "mode": "read",
               "blurb": "Close-ups of profile regions from collected moments."
+            },
+            {
+              "type": "function",
+              "name": "get_evidence_log",
+              "mode": "read",
+              "blurb": "The evidence log: every filed screenshot, crop, skim sheet and HUD strip with its chain of custody (CSV)."
+            },
+            {
+              "type": "function",
+              "name": "get_exhibits",
+              "mode": "read",
+              "blurb": "View filed items by forensic file name, with the image hash checked."
             }
           ]
         }

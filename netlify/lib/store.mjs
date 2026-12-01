@@ -14,8 +14,8 @@ const env = (k) => (globalThis.Netlify?.env?.get(k) ?? process.env[k]);
 const mem = new Map();
 const memStore = {
   async get(k, o = {}) { if (!mem.has(k)) return null; const v = mem.get(k); return o.type === "json" ? JSON.parse(v) : o.type === "arrayBuffer" ? v : v; },
-  async set(k, v) { mem.set(k, v instanceof Blob ? await v.arrayBuffer() : v); return { modified: true }; },
-  async setJSON(k, v) { mem.set(k, JSON.stringify(v)); return { modified: true }; },
+  async set(k, v, o = {}) { if (o.onlyIfNew && mem.has(k)) return { modified: false }; mem.set(k, v instanceof Blob ? await v.arrayBuffer() : v); return { modified: true }; },
+  async setJSON(k, v, o = {}) { if (o.onlyIfNew && mem.has(k)) return { modified: false }; mem.set(k, JSON.stringify(v)); return { modified: true }; },
   async delete(k) { mem.delete(k); },
   async list({ prefix = "", directories = false } = {}) {
     const keys = [...mem.keys()].filter((k) => k.startsWith(prefix));

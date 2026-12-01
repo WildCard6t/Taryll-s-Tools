@@ -2,10 +2,14 @@
 import { GAME_RE, ID_RE, KINDS, keyOk, listGames, listCaptures, saveCapture, getImage,
   getAnnotations, saveAnnotations, listItems, saveItem, deleteItem,
   getPlan, getProfile, getSkimIndex, putJSON, putBin, getBin, savePlanMerged, getJSON } from "../lib/store.mjs";
+import { assignExhibit, recordCapture, recordCrop, recordSkim, recordHud, listEvidence, toCSV, getEvidenceFile,
+  upgradeGame, isUpgraded, getRecord } from "../lib/evidence.mjs";
 
 const json = (data, status = 200) => new Response(JSON.stringify(data), { status, headers: { "content-type": "application/json", "cache-control": "no-store" } });
 const bad = (msg, status = 400) => json({ error: msg }, status);
 const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+// Capture time as sent by the page; fall back to the server's clock if missing or more than a day off.
+const validIso = (s) => { const d = new Date(s); return !isNaN(d) && Math.abs(d - Date.now()) < 864e5 ? d.toISOString() : new Date().toISOString(); };
 
 export default async (req) => {
   const url = new URL(req.url);
@@ -31,9 +35,20 @@ export default async (req) => {
         const clean = { t: +meta.t || 0, clock: String(meta.clock || ""), reasons: Array.isArray(meta.reasons) ? meta.reasons.slice(0, 6).map(String) : [],
           protocol: String(meta.protocol || ""), w: +meta.w || 0, h: +meta.h || 0, diff: meta.diff ?? null, source: String(meta.source || "").slice(0, 120),
           category: String(meta.category || "sweep").slice(0, 20), by: String(meta.by || "auto").slice(0, 10), priority: +meta.priority || 3,
-          momentId: meta.momentId ? String(meta.momentId).slice(0, 64) : null, run: meta.run ? String(meta.run).slice(0, 40) : null };
-        await saveCapture(game, id, clean, full, med instanceof Blob && med.size ? med : null);
-        return json({ ok: true, id });
+          momentId: meta.momentId ? String(meta.momentId).slice(0, 64) : null, run: meta.run ? String(meta.run).slice(0, 40) : null,
+          videoFp: /^[0-9a-f]{40}$/.test(meta.videoFp || "") ? meta.videoFp : "",
+          phase: ["before", "at", "after"].includes(meta.phase) ? meta.phase : null };
+        const capturedAt = validIso(meta.capturedAt);
+        const existing = await getJSON(`capmeta/${game}/${id}`);
+        if (existing) {   // never overwrite a saved capture (a retry after a lost reply lands here)
+          return json({ ok: true, id, existed: true, exhibit: existing.exhibit || null, seq: existing.seq || null, file: existing.file || null });
+        }
+        if (!(await isUpgraded(game))) await upgradeGame(game, 3000);   // older items get the lower numbers
+        const buf = await full.arrayBuffer();
+        const seq = await assignExhibit(game, `cap-${id}`, "capture");
+        const rec = await recordCapture(game, id, seq, clean, buf, capturedAt);
+        await saveCapture(game, id, { ...clean, capturedAt, exhibit: rec.exhibit, seq, file: rec.file, sha256: rec.sha256 }, new Blob([buf]), med instanceof Blob && med.size ? med : null);
+        return json({ ok: true, id, exhibit: rec.exhibit, seq, file: rec.file });
       }
     }
     if (route === "image" && game && a && ID_RE.test(a)) {
@@ -83,9 +98,13 @@ export default async (req) => {
         const n = parseInt(form.get("n"), 10), img = form.get("sheet"), idx = form.get("index");
         if (!(n >= 0 && n < 2000) || !(img instanceof Blob)) return bad("Bad sheet");
         if (img.size > 5.5e6) return bad("Sheet too large", 413);
-        await putBin(`skim/${game}/s${String(n).padStart(4, "0")}.jpg`, img);
-        if (idx) await putJSON(`skim/${game}/index`, JSON.parse(idx));
-        return json({ ok: true });
+        const buf = await img.arrayBuffer(), index = idx ? JSON.parse(idx) : await getSkimIndex(game);
+        if (!(await isUpgraded(game))) await upgradeGame(game, 3000);
+        await putBin(`skim/${game}/s${String(n).padStart(4, "0")}.jpg`, new Blob([buf]));
+        if (idx) await putJSON(`skim/${game}/index`, index);
+        const rec = await recordSkim(game, n, buf, index, validIso(form.get("capturedAt")), { videoFp: /^[0-9a-f]{40}$/.test(form.get("videoFp") || "") ? form.get("videoFp") : "",
+          source: String(form.get("source") || "").slice(0, 120) });
+        return json({ ok: true, exhibit: rec.exhibit, file: rec.file });
       }
     }
     if (route === "skimimg" && game && /^\d{1,4}$/.test(a || "")) {
@@ -94,8 +113,56 @@ export default async (req) => {
     }
     if (route === "crops" && game && a && ID_RE.test(a) && m === "POST") {
       const form = await req.formData(); let n = 0;
-      for (const [k, v] of form.entries()) { if (/^[A-Za-z0-9_-]{1,40}$/.test(k) && v instanceof Blob && v.size < 2e6) { await putBin(`cap/${game}/${a}/crop-${k}.jpg`, v); n++; } }
-      return json({ ok: true, saved: n });
+      const meta = await getJSON(`capmeta/${game}/${a}`), at = validIso(form.get("capturedAt")), files = [];
+      for (const [k, v] of form.entries()) {
+        if (!/^[A-Za-z0-9_-]{1,40}$/.test(k) || !(v instanceof Blob) || v.size >= 2e6) continue;
+        const buf = await v.arrayBuffer();
+        if (meta?.seq && (await getRecord(game, meta.seq, k))) continue;   // already filed: never replace evidence
+        await putBin(`cap/${game}/${a}/crop-${k}.jpg`, new Blob([buf])); n++;
+        if (meta?.seq) files.push((await recordCrop(game, a, meta.seq, meta, k, buf, at)).file);
+      }
+      return json({ ok: true, saved: n, files });
+    }
+    // ---- record system ----
+    if (route === "evidence" && game) {
+      if (m === "POST" && a === "upgrade") return json(await upgradeGame(game, 7000));
+      if (m === "GET" && a === "file" && b) {
+        const f = await getEvidenceFile(game, b);
+        return f ? new Response(f.buf, { headers: { "content-type": "image/jpeg", "x-sha256": f.rec.sha256, "cache-control": "private, max-age=86400" } }) : bad("Not found", 404);
+      }
+      if (m === "GET") {
+        const recs = await listEvidence(game), upgraded = await isUpgraded(game);
+        if (a === "csv") return new Response(toCSV(recs), { headers: { "content-type": "text/csv; charset=utf-8", "cache-control": "no-store",
+          "content-disposition": `attachment; filename="${game}_evidence_log.csv"` } });
+        return json({ upgraded, count: recs.length, items: recs });
+      }
+    }
+    // HUD box drawn by Terrell, per game TYPE (used until the game's profile has a "hud" region)
+    if (route === "hudbox" && game) {
+      if (m === "GET") return json({ hudbox: (await getJSON(`hudbox/${game}`)) || null });
+      if (m === "PUT") { const body = await req.json(); const bx = body?.box;
+        if (!Array.isArray(bx) || bx.length !== 4 || bx.some((v) => !(v >= 0 && v <= 1)) || bx[2] < 0.005 || bx[3] < 0.005) return bad("Expected {box:[x,y,w,h]} as 0..1");
+        await putJSON(`hudbox/${game}`, { box: bx.map((v) => +(+v).toFixed(5)), by: "Terrell" }); return json({ ok: true }); }
+    }
+    // HUD strip: one image per batch of per-second HUD crops, plus an index of which seconds are done
+    if (route === "hud" && game) {
+      if (m === "GET") return json({ hud: (await getJSON(`hud/${game}/index`)) || null });
+      if (m === "POST") {
+        const form = await req.formData();
+        const n = parseInt(form.get("n"), 10), img = form.get("strip"), info = JSON.parse(form.get("info") || "{}");
+        if (!(n >= 0 && n < 5000) || !(img instanceof Blob)) return bad("Bad strip");
+        if (img.size > 5.5e6) return bad("Strip too large", 413);
+        const buf = await img.arrayBuffer();
+        await putBin(`hud/${game}/b${String(n).padStart(4, "0")}.jpg`, new Blob([buf]));
+        const cur = (await getJSON(`hud/${game}/index`)) || { batches: {} };
+        const meta = { t0: +info.t0 || 0, every: +info.every || 1, count: +info.count || 0, times: (info.times || []).slice(0, 120).map(Number), box: info.box,
+          rowH: +info.rowH || 0, labelW: +info.labelW || 0 };
+        const rec = await recordHud(game, n, buf, { ...meta, protocol: String(info.protocol || ""), source: String(info.source || "").slice(0, 120),
+          videoFp: /^[0-9a-f]{40}$/.test(info.videoFp || "") ? info.videoFp : "", run: String(info.run || "").slice(0, 40) }, validIso(form.get("capturedAt")));
+        cur.batches = { ...(cur.batches || {}), [n]: { ...meta, exhibit: rec.exhibit, file: rec.file } };
+        await putJSON(`hud/${game}/index`, { perBatch: +info.perBatch || 30, every: meta.every, box: info.box, batches: cur.batches });
+        return json({ ok: true, exhibit: rec.exhibit, file: rec.file });
+      }
     }
     return bad("Unknown route", 404);
   } catch (e) {
