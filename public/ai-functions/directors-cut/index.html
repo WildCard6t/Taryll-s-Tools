@@ -102,6 +102,11 @@ input[type=text],input[type=number],select{background:var(--panel2);border:1px s
 .mom button.x{background:none;border:0;color:var(--dim)}
 .cats{display:flex;flex-wrap:wrap;gap:4px 10px;font-size:12px;color:var(--dim)}
 .cats i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:4px;vertical-align:-1px}
+.stillbar{display:flex;flex-wrap:wrap;gap:8px 10px;align-items:center;padding:9px 12px;border:1px solid var(--claude);border-radius:6px;background:var(--panel);font-size:14px}
+.stillbar span{flex:1 1 260px;color:var(--dim)}
+.stillbar b{color:var(--fg)}
+.screen img#still{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;background:#000}
+#gamePick{max-width:220px}
 .claudenote{border-left:3px solid var(--claude);padding:6px 10px;background:var(--panel2);border-radius:4px;font-size:14px;white-space:pre-wrap}
 .pop{position:absolute;z-index:5;background:var(--panel);border:1px solid var(--you);border-radius:6px;padding:10px;display:grid;gap:8px;width:min(300px,90%)}
 .toast{position:fixed;left:50%;bottom:calc(20px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);background:var(--panel2);border:1px solid var(--line);padding:9px 14px;border-radius:6px;font-size:14px;z-index:20;max-width:90vw}
@@ -115,6 +120,7 @@ input[type=text],input[type=number],select{background:var(--panel2);border:1px s
   <a class="back" href="/#ai-functions">← throw.tools / AI functions</a>
   <h1>Director's <span>Cut</span></h1>
   <span class="chip">folder <b id="gidChip">—</b></span>
+  <select id="gamePick" aria-label="Saved games" hidden><option value="">Saved games…</option></select>
   <span class="chip">protocol <b>v2</b></span>
   <span id="status">No video loaded</span>
   <form class="keybox" id="keybox" hidden><input type="password" id="keyIn" placeholder="Site key" autocomplete="current-password"><button class="btn primary" type="submit">Unlock</button></form>
@@ -134,7 +140,13 @@ input[type=text],input[type=number],select{background:var(--panel2);border:1px s
       <input type="file" id="file" accept="video/*" hidden>
     </label>
 
+    <div class="stillbar" id="stillBar" hidden>
+      <span>Viewing saved results for <b id="stillGid"></b> without the video. Scrub the timeline to see the screenshots. Reopen the video to play, capture or export.</span>
+      <button class="btn primary" id="reopen">Reopen video</button>
+      <button class="btn" id="otherVid">Open a different video</button>
+    </div>
     <div class="screen" id="screen" hidden>
+      <img id="still" alt="" hidden>
       <video id="vid" playsinline preload="auto"></video>
       <canvas id="ov"></canvas>
     </div>
@@ -237,6 +249,9 @@ input[type=text],input[type=number],select{background:var(--panel2);border:1px s
       <div class="row"><button class="btn cyan" id="recBtn" disabled>Record</button><button class="btn" id="recStop" hidden>Stop</button></div>
       <div class="progress"><div id="recBar"></div></div>
       <div id="recOut"></div>
+      <h3>Backup</h3>
+      <div class="empty">Download everything saved for this game (plan, notes, requests, Claude's overlay, screenshot list) as one file in your Downloads. Import it to restore. Screenshot images stay on the site.</div>
+      <div class="row"><button class="btn" id="dlBackup">Download backup file</button><label class="btn" for="impFile" style="cursor:pointer">Import backup…</label><input type="file" id="impFile" accept=".json,application/json" hidden></div>
       <h3>Annotation file</h3>
       <button class="btn" id="copyAnn">Copy annotation JSON</button>
     </div>
@@ -287,7 +302,8 @@ function showKey(wrong){ $("#keybox").hidden=false; if(wrong) toast("Enter your 
 $("#keybox").addEventListener("submit", async e=>{ e.preventDefault(); KEY=$("#keyIn").value.trim(); try{ localStorage.setItem("tt_key",KEY); }catch{} await connect(); });
 async function connect(){
   if(!KEY){ showKey(false); $("#capMsg").textContent="Enter your site key (top right) to save screenshots."; return; }
-  try{ await api("ping"); online=true; $("#keybox").hidden=true; toast("Connected."); if(st.gid) load(); }
+  try{ await api("ping"); online=true; $("#keybox").hidden=true; toast("Connected."); await refreshGames();
+    if(st.gid) load(); else { const last=ls.get("tt_last"); if(last?.gid) openGame(last.gid); } }
   catch(e){ if(e.code!=="unauthorized") toast("Can't reach the site API: "+e.message); }
 }
 connect();
@@ -300,14 +316,76 @@ const probe = document.createElement("video"); probe.muted=true; probe.playsInli
 probe.style.cssText="position:fixed;width:2px;height:2px;opacity:0;pointer-events:none;left:-10px;top:-10px"; document.body.appendChild(probe);
 let objURL=null;
 
+// ---------- memory: remembered files (IndexedDB), last game + position (localStorage) ----------
+const idb=(()=>{ let dbp=null; const open=()=>dbp??=new Promise((res,rej)=>{ const r=indexedDB.open("dcut",1); r.onupgradeneeded=()=>r.result.createObjectStore("h"); r.onsuccess=()=>res(r.result); r.onerror=()=>rej(r.error); });
+  return { async get(k){ try{ const d=await open(); return await new Promise(res=>{ const q=d.transaction("h").objectStore("h").get(k); q.onsuccess=()=>res(q.result); q.onerror=()=>res(undefined); }); }catch{ return undefined; } },
+           async set(k,v){ try{ const d=await open(); await new Promise(res=>{ const tx=d.transaction("h","readwrite"); tx.objectStore("h").put(v,k); tx.oncomplete=res; tx.onerror=res; }); }catch{} } }; })();
+const ls={ get(k){ try{ return JSON.parse(localStorage.getItem(k)); }catch{ return null; } }, set(k,v){ try{ localStorage.setItem(k,JSON.stringify(v)); }catch{} } };
+let posTimer=0;
+function rememberPos(){ if(!st.gid) return; const now=Date.now(); if(now-posTimer<1500) return; posTimer=now; ls.set("tt_pos_"+st.gid, +(vid.currentTime||0).toFixed(1)); ls.set("tt_last",{gid:st.gid}); }
+function needVideo(){ if(st.still || !vid.getAttribute("src")){ toast("Reopen the video first. This step needs the actual footage."); return false; } return true; }
+
+// ---------- viewing a saved game without its video ----------
+function enterStill(){
+  if(st.still) return; st.still=true; st.vt=st.vt||0;
+  Object.defineProperty(vid,"currentTime",{configurable:true,get(){ return st.vt; },set(v){ st.vt=Math.max(0,Math.min(st.dur||0,+v||0)); showStill(); rememberPos(); draw(); }});
+  Object.defineProperty(vid,"duration",{configurable:true,get(){ return st.dur; }});
+  Object.defineProperty(vid,"videoWidth",{configurable:true,get(){ return st.caps.find(c=>c.w)?.w||1920; }});
+  Object.defineProperty(vid,"videoHeight",{configurable:true,get(){ return st.caps.find(c=>c.h)?.h||1080; }});
+  vid.play=()=>{ toast("Reopen the video to play it. You can still scrub through the screenshots."); return Promise.resolve(); };
+  $("#still").hidden=false;
+}
+function exitStill(){ if(!st.still) return; st.still=false; for(const k of ["currentTime","duration","videoWidth","videoHeight","play"]) delete vid[k]; $("#still").hidden=true; $("#stillBar").hidden=true; }
+let stillReq=0;
+function showStill(){
+  if(!st.still||!st.caps.length) return; const t=st.vt; let best=null, bd=1e9;
+  for(const c of st.caps){ const d=Math.abs(c.t-t); if(d<bd){ bd=d; best=c; } }
+  if(!best||best.id===showStill.cur) return; showStill.cur=best.id; const my=++stillReq;
+  thumbSrc(best.id).then(u=>{ if(my===stillReq) $("#still").src=u; }).catch(()=>{});
+}
+async function openGame(gid){
+  if(!gid) return;
+  if(vid.getAttribute("src") && !st.still){ vid.pause(); vid.removeAttribute("src"); vid.load(); probe.removeAttribute("src"); }
+  st.gid=gid; st.file=""; $("#gidChip").textContent=gid; $("#stillGid").textContent=gid; $("#gamePick").value=gid;
+  Object.assign(st,{caps:[],notes:[],reqs:[],ann:null,plan:null,skim:null,profile:null,sel:null,dur:0}); showStill.cur=null;
+  enterStill(); $("#drop").hidden=true; screen.hidden=false; $("#transport").hidden=false; $("#tlwrap").hidden=false; $("#stillBar").hidden=false; $("#addMoment").disabled=false;
+  st.lastHandle=await idb.get("v:"+gid);
+  $("#reopen").textContent = st.lastHandle ? `Reopen ${st.lastHandle.name}` : "Open the video for this game";
+  setStatus("Saved results · "+gid); ls.set("tt_last",{gid});
+  await load(); st.vt=Math.min(st.dur, +(ls.get("tt_pos_"+gid)||0)); showStill(); sizeScreen(); draw();
+}
+$("#reopen").onclick=async()=>{
+  const h=st.lastHandle;
+  if(h){ try{ let p2=await h.queryPermission?.({mode:"read"}); if(p2!=="granted") p2=await h.requestPermission?.({mode:"read"});
+      if(p2==="granted"){ loadFile(await h.getFile(),h); return; } }catch{} toast("Couldn't reopen it. Pick the file instead."); }
+  pickVideo();
+};
+$("#otherVid").onclick=()=>pickVideo();
+async function pickVideo(){
+  if(window.showOpenFilePicker){ try{ const [h]=await showOpenFilePicker({types:[{description:"Video",accept:{"video/*":[".mp4",".webm",".mkv",".mov"]}}]}); loadFile(await h.getFile(),h); }catch{} return; }
+  $("#file").click();
+}
+async function refreshGames(){
+  try{ const {games}=await api("games"); const sel=$("#gamePick"); const cur=st.gid; sel.textContent="";
+    const o0=el("option",null,"Saved games…"); o0.value=""; sel.append(o0);
+    for(const g of games){ const o=el("option",null,g); o.value=g; sel.append(o); }
+    if(cur && !games.includes(cur)){ const o=el("option",null,cur+" (new)"); o.value=cur; sel.append(o); }
+    sel.value=cur||""; sel.hidden=false; }catch{}
+}
+$("#gamePick").onchange=e=>{ const g=e.target.value; if(g && g!==st.gid) openGame(g); };
+addEventListener("beforeunload",e=>{ if(st.capturing||st.skimming||st.collecting||st.recording||planDirty){ e.preventDefault(); e.returnValue=""; } });
+vid.addEventListener("seeked",()=>rememberPos()); vid.addEventListener("pause",()=>{ posTimer=0; rememberPos(); }); vid.addEventListener("timeupdate",()=>rememberPos());
+
 function gidFrom(name){ const m=name.match(/^(G\d+)/i); return m?m[1].toUpperCase():name.replace(/\.[^.]+$/,"").replace(/[^A-Za-z0-9_-]/g,"_").slice(0,40)||"game"; }
 
-function loadFile(f){
-  if(!f || !f.type.startsWith("video")) { toast("That isn't a video file."); return; }
+function loadFile(f,handle){
+  if(!f || !(f.type.startsWith("video")||/\.(mp4|webm|mkv|mov)$/i.test(f.name))) { toast("That isn't a video file."); return; }
+  exitStill(); $("#stillBar").hidden=true; showStill.cur=null;
   if(objURL) URL.revokeObjectURL(objURL);
   objURL = URL.createObjectURL(f);
   vid.src = objURL; probe.src = objURL;
   st.gid = gidFrom(f.name); st.file = f.name; $("#gidChip").textContent = st.gid;
+  if(handle) idb.set("v:"+st.gid, handle); ls.set("tt_last",{gid:st.gid}); if($("#gamePick").value!==st.gid) refreshGames();
   setStatus("Loading " + f.name + "…");
   vid.onloadedmetadata = () => {
     st.dur = vid.duration;
@@ -316,13 +394,15 @@ function loadFile(f){
     $("#runCap").disabled = false; $("#recBtn").disabled = false; $("#runSkim").disabled=false; $("#addMoment").disabled=false; $("#approve").disabled=false;
     $("#capMsg").textContent = `${fmt(st.dur)} long, ${vid.videoWidth}×${vid.videoHeight}. Ready to capture.`;
     setStatus(f.name); sizeScreen(); load(); draw();
+    const pos=+(ls.get("tt_pos_"+st.gid)||0); if(pos>1 && pos<st.dur-1){ vid.currentTime=pos; toast(`Back where you left off: ${fmt(pos)}`); }
   };
 }
-$("#file").addEventListener("change", e => loadFile(e.target.files[0]));
+$("#file").addEventListener("change", e => { const f=e.target.files[0]; e.target.value=""; if(f) loadFile(f); });
 const drop=$("#drop");
 ["dragenter","dragover"].forEach(ev=>drop.addEventListener(ev,e=>{e.preventDefault();drop.classList.add("hot");}));
 ["dragleave","drop"].forEach(ev=>drop.addEventListener(ev,e=>{e.preventDefault();drop.classList.remove("hot");}));
-drop.addEventListener("drop", e => loadFile(e.dataTransfer.files[0]));
+drop.addEventListener("drop", async e => { const f=e.dataTransfer.files[0]; let hp=null; try{ hp=e.dataTransfer.items?.[0]?.getAsFileSystemHandle?.(); }catch{} const h=hp?await hp.catch(()=>null):null; loadFile(f,h&&h.kind==="file"?h:null); });
+drop.addEventListener("click", e => { if(!window.showOpenFilePicker) return; e.preventDefault(); pickVideo(); });
 
 function sizeScreen(){
   if(!vid.videoWidth) return;
@@ -348,6 +428,7 @@ async function load(){
     if(document.activeElement!==$("#gtype")) $("#gtype").value=gt;
     if(document.activeElement!==$("#brief")) $("#brief").value=st.plan.brief||"";
     if(gt && /^[A-Za-z0-9_-]+$/.test(gt)){ try{ st.profile=(await api(`profile/${encodeURIComponent(gt)}`)).profile; }catch{} }
+    if(st.still){ st.dur=Math.max(1, st.skim?.duration||0, ...st.caps.map(c=>c.t), ...(st.plan?.moments||[]).map(m=>m.t), ...(st.ann?.notes||[]).map(n=>n.t1||0))+0.5; showStill(); sizeScreen(); }
     renderAnnInfo(); renderThumbs(); renderNotes(); renderMsgs(); renderPlan(); draw();
   }catch(e){ if(e.code!=="unauthorized") toast("Couldn't load saved data: "+e.message); }
 }
@@ -676,6 +757,7 @@ async function storeCapture(t, reasons, extra={}, v=probe){
   return true;
 }
 async function captureNow(){
+  if(!needVideo()) return;
   if(!st.dur) return;
   vid.pause();
   try{ const ok=await storeCapture(vid.currentTime,["manual"],{category:"manual",by:"you",priority:2},vid); toast(ok?`Captured ${fmt(vid.currentTime)}`:"Already captured at this time."); renderThumbs(); draw(); }
@@ -695,6 +777,7 @@ function buildPlan(onlyRules){
   return [...pts.entries()].sort((a,b)=>a[0]-b[0]).map(([t,s])=>({t,why:[...s]}));
 }
 async function runProtocol(onlyRules){
+  if(!needVideo()) return;
   if(st.capturing) return;
   if(!online){ showKey(true); return; }
   st.capturing=true; st.stopCap=false; $("#runCap").disabled=true; $("#stopCap").hidden=false;
@@ -799,6 +882,7 @@ async function postCrops(id){
   return n;
 }
 $("#approve").onclick=async()=>{
+  if(!needVideo()) return;
   if(!online){ showKey(true); return; } if(st.collecting) return;
   const ms=(st.plan?.moments||[]); if(!ms.length){ toast("No moments to collect yet."); return; }
   st.collecting=true; st.stopCol=false; $("#approve").disabled=true; $("#stopCol").hidden=false;
@@ -822,14 +906,21 @@ $("#stopCol").onclick=()=>st.stopCol=true;
 
 // ---------- skim (stage 0): 1 frame/s, 30 per contact sheet ----------
 $("#runSkim").onclick=async()=>{
+  if(!needVideo()) return;
   if(!online){ showKey(true); return; } if(st.skimming) return;
   st.skimming=true; $("#runSkim").disabled=true;
   const per=30, cols=6, rows=5, cw=320, ch=180, n=Math.ceil(st.dur), sheets=Math.ceil(n/per);
   const sheet=document.createElement("canvas"); sheet.width=cols*cw; sheet.height=rows*ch; const sc=sheet.getContext("2d");
   const idx={fps:1, perSheet:per, cols, rows, cell:[cw,ch], sheets, duration:+st.dur.toFixed(2), times:[], diffs:[]};
-  let prev=null;
+  let prev=null, startSheet=0;
+  try{ const ex=(await api(`skim/${encodeURIComponent(st.gid)}`)).skim;
+    if(ex && ex.perSheet===per && Math.abs((ex.duration||0)-idx.duration)<1 && !st.redoSkim){
+      startSheet=Math.min(sheets,Math.floor((ex.times||[]).length/per)); idx.times=ex.times.slice(0,startSheet*per); idx.diffs=(ex.diffs||[]).slice(0,startSheet*per); } }catch{}
+  st.redoSkim=false;
+  if(startSheet>=sheets){ $("#skimMsg").textContent=`Skim already complete (${sheets} sheets). Press again to redo it.`; st.redoSkim=true; st.skimming=false; $("#runSkim").disabled=false; return; }
+  if(startSheet>0) toast(`Resuming skim at sheet ${startSheet+1} of ${sheets}.`);
   try{
-    for(let s2=0;s2<sheets;s2++){
+    for(let s2=startSheet;s2<sheets;s2++){
       sc.fillStyle="#000"; sc.fillRect(0,0,sheet.width,sheet.height);
       for(let k=0;k<per;k++){
         const t=s2*per+k; if(t>=st.dur) break;
@@ -915,10 +1006,37 @@ $("#send").onclick=async()=>{
 };
 
 // ---------- export (record overlay) ----------
+$("#dlBackup").onclick=async()=>{
+  if(!st.gid){ toast("Open a game first."); return; } if(!online){ showKey(true); return; }
+  try{ const g=encodeURIComponent(st.gid);
+    const [a,c,n,r,pl,sk]=await Promise.all([api(`annotations/${g}`),api(`captures/${g}`),api(`items/${g}/notes`),api(`items/${g}/requests`),api(`plan/${g}`),api(`skim/${g}`)]);
+    const gt=pl.plan?.gameType; let prof=null; if(gt){ try{ prof=(await api(`profile/${encodeURIComponent(gt)}`)).profile; }catch{} }
+    const data={format:"directors-cut-backup/1", game:st.gid, exportedAt:new Date().toISOString(), annotations:a.annotations, plan:pl.plan, profile:gt?{type:gt,data:prof}:null,
+      captures:c.captures, notes:n.items, requests:r.items, skim:sk.skim};
+    const url=URL.createObjectURL(new Blob([JSON.stringify(data,null,1)],{type:"application/json"}));
+    const a2=document.createElement("a"); a2.href=url; a2.download=`${st.gid}_${new Date().toISOString().slice(0,10)}.dcut.json`; document.body.append(a2); a2.click(); a2.remove();
+    setTimeout(()=>URL.revokeObjectURL(url),5000); toast("Backup saved to your Downloads.");
+  }catch(e){ toast("Backup failed: "+e.message); }
+};
+$("#impFile").onchange=async e=>{
+  const f=e.target.files[0]; e.target.value=""; if(!f) return; if(!online){ showKey(true); return; }
+  let d; try{ d=JSON.parse(await f.text()); }catch{ toast("That file isn't a valid backup."); return; }
+  if(d?.format!=="directors-cut-backup/1"||!/^[A-Za-z0-9_-]{1,40}$/.test(d.game||"")){ toast("That file isn't a Director's Cut backup."); return; }
+  const g=encodeURIComponent(d.game), J={"content-type":"application/json"};
+  try{
+    if(d.annotations) await api(`annotations/${g}`,{method:"PUT",headers:J,body:JSON.stringify(d.annotations)});
+    if(d.plan?.moments) await api(`plan/${g}`,{method:"PUT",headers:J,body:JSON.stringify(d.plan)});
+    if(d.profile?.type && d.profile.data) await api(`profile/${encodeURIComponent(d.profile.type)}`,{method:"PUT",headers:J,body:JSON.stringify(d.profile.data)});
+    for(const kind of ["notes","requests"]){ const cur=(await api(`items/${g}/${kind}`)).items;
+      if(!cur.length) for(const it of d[kind]||[]){ const {id,...rest}=it; await api(`items/${g}/${kind}`,{method:"POST",headers:J,body:JSON.stringify(rest)}); } }
+    toast(`Restored ${d.game}.`); await refreshGames(); if(st.gid===d.game) load(); else openGame(d.game);
+  }catch(e2){ toast("Import stopped: "+e2.message); }
+};
 $("#copyAnn").onclick=async()=>{ const txt=JSON.stringify({ann:st.ann, yourNotes:st.notes, requests:st.reqs},null,1);
   try{ await navigator.clipboard.writeText(txt); toast("Copied."); }catch{ const ta=el("textarea"); ta.value=txt; $("#recOut").replaceChildren(ta); ta.select(); toast("Select-all and copy the text below."); } };
 let rec=null;
 $("#recBtn").onclick=async()=>{
+  if(!needVideo()) return;
   if(st.recording||!st.dur) return;
   const from=parseT($("#recFrom").value)??0, to=Math.min(st.dur,parseT($("#recTo").value)??st.dur), mode=$("#recMode").value;
   if(to<=from){ toast("'To' must be after 'From'."); return; }
