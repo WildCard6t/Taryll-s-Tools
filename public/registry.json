@@ -1,0 +1,39 @@
+{
+  "name": "throw.tools",
+  "tagline": "Throw a tool at the problem.",
+  "root": [
+    {
+      "type": "folder",
+      "id": "ai-functions",
+      "name": "AI functions",
+      "blurb": "Functions Claude can call through the throw.tools connector, and the pages that feed them.",
+      "children": [
+        {
+          "type": "folder",
+          "id": "game-review",
+          "name": "Game review",
+          "blurb": "Recording a match, then reviewing it with Claude.",
+          "children": [
+            {
+              "type": "tool",
+              "id": "directors-cut",
+              "name": "Director's Cut",
+              "href": "/ai-functions/directors-cut/",
+              "situation": "I recorded a match and want Claude to review where my attention went.",
+              "blurb": "Open a game video from your PC, capture screenshots by protocol v1, send Claude requests and notes, and watch the Coach / Under the hood overlay.",
+              "tags": ["video", "screenshots", "attention", "overlay", "roworld", "review"],
+              "version": "0.1"
+            },
+            { "type": "function", "name": "list_games", "mode": "read", "blurb": "Game folders that have screenshots or annotations." },
+            { "type": "function", "name": "list_captures", "mode": "read", "blurb": "A game's screenshots in time order, with why each was taken." },
+            { "type": "function", "name": "get_captures", "mode": "read", "blurb": "View up to 6 screenshots at once, medium or full size." },
+            { "type": "function", "name": "get_annotations", "mode": "read", "blurb": "Read the overlay file for a game." },
+            { "type": "function", "name": "save_annotations", "mode": "write", "blurb": "Replace the overlay file: gaze tracks, arrows, notes, conclusions." },
+            { "type": "function", "name": "list_inbox", "mode": "read", "blurb": "Terrell's notes and requests for a game." },
+            { "type": "function", "name": "reply_request", "mode": "write", "blurb": "Answer a request and add capture windows." }
+          ]
+        }
+      ]
+    }
+  ]
+}

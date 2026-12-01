@@ -1,0 +1,150 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>throw.tools</title>
+<meta name="description" content="A one-stop shop of tools built for real problems, plus the functions Claude uses.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600&family=Barlow+Condensed:wght@600;700&family=JetBrains+Mono:wght@500;600&display=swap">
+<style>
+/* Layout: a workshop pegboard. Breadcrumb path on top, then a grid of folders and tools; functions list as rows. */
+:root{
+  --bg:#0d1014; --panel:#151a20; --panel2:#1c232b; --line:#2a333d; --fg:#e7ecf1; --dim:#8b97a4;
+  --you:#ffba30; --claude:#40d6ff; --write:#ff9628;
+  --f-ui:"Barlow",system-ui,sans-serif; --f-head:"Barlow Condensed","Barlow",system-ui,sans-serif; --f-mono:"JetBrains Mono",ui-monospace,Consolas,monospace;
+  color-scheme:dark;
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.5 var(--f-ui);
+  padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:max(20px,env(safe-area-inset-top,0px)) 40px}
+.wrap{max-width:1040px;margin:0 auto;display:grid;gap:22px}
+header{display:flex;flex-wrap:wrap;align-items:flex-end;gap:8px 20px}
+.logo{font:700 clamp(34px,7vw,54px)/.9 var(--f-head);letter-spacing:.01em;text-transform:lowercase;margin:0}
+.logo span{color:var(--you)}
+.tag{color:var(--dim);font-size:15px;margin:0 0 4px}
+.search{margin-left:auto;min-width:0;flex:1 1 260px;max-width:380px}
+.search input{width:100%;background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:10px 12px;color:var(--fg);font:inherit}
+.search input:focus-visible,a:focus-visible,button:focus-visible{outline:2px solid var(--you);outline-offset:2px}
+nav.crumbs{font:600 13px/1.4 var(--f-mono);color:var(--dim);display:flex;flex-wrap:wrap;gap:6px}
+nav.crumbs a{color:var(--dim);text-decoration:none}
+nav.crumbs a:hover{color:var(--fg)}
+nav.crumbs b{color:var(--fg);font-weight:600}
+h2{font:700 26px/1.1 var(--f-head);text-transform:uppercase;letter-spacing:.03em;margin:0}
+.blurb{color:var(--dim);margin:4px 0 0;max-width:65ch}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:12px}
+.card{display:grid;gap:6px;align-content:start;padding:16px;border-radius:8px;background:var(--panel);border:1px solid var(--line);color:inherit;text-decoration:none;min-width:0}
+.card:hover{border-color:var(--dim)}
+.card .kind{font:600 11px/1 var(--f-mono);letter-spacing:.08em;text-transform:uppercase;color:var(--dim)}
+.card h3{font:700 21px/1.1 var(--f-head);margin:0;letter-spacing:.02em}
+.card.folder h3::before{content:"";display:inline-block;width:16px;height:12px;margin-right:8px;border:2px solid var(--you);border-radius:2px 2px 3px 3px;border-top-width:4px;vertical-align:0}
+.card.tool{border-left:3px solid var(--you)}
+.card .sit{font-style:italic;color:var(--fg)}
+.card p{margin:0;color:var(--dim);font-size:14.5px}
+.tags{display:flex;flex-wrap:wrap;gap:4px}
+.tags span{font:500 11px/1 var(--f-mono);padding:4px 6px;border-radius:3px;background:var(--panel2);color:var(--dim)}
+section h4{font:700 15px/1 var(--f-head);text-transform:uppercase;letter-spacing:.07em;color:var(--dim);margin:6px 0 10px}
+.fns{display:grid;border:1px solid var(--line);border-radius:8px;overflow:hidden}
+.fn{display:grid;grid-template-columns:minmax(0,190px) 56px minmax(0,1fr);gap:12px;align-items:baseline;padding:10px 14px;background:var(--panel);border-top:1px solid var(--line)}
+.fn:first-child{border-top:0}
+.fn code{font:600 13.5px/1.3 var(--f-mono);color:var(--claude);overflow-wrap:anywhere}
+.fn .m{font:600 10.5px/1 var(--f-mono);text-transform:uppercase;letter-spacing:.06em;padding:3px 5px;border-radius:3px;text-align:center;background:var(--panel2);color:var(--dim)}
+.fn .m.write{color:var(--write)}
+.fn span:last-child{color:var(--dim);font-size:14.5px}
+@media (max-width:560px){.fn{grid-template-columns:1fr auto}.fn span:last-child{grid-column:1/-1}}
+.howto{background:var(--panel);border:1px dashed var(--line);border-radius:8px;padding:14px 16px;color:var(--dim);font-size:14.5px}
+.howto code{font-family:var(--f-mono);color:var(--fg);overflow-wrap:anywhere}
+.empty{color:var(--dim)}
+footer{color:var(--dim);font-size:13px;border-top:1px solid var(--line);padding-top:14px}
+</style>
+</head><body>
+<div class="wrap">
+  <header>
+    <div>
+      <h1 class="logo">throw<span>.</span>tools</h1>
+      <p class="tag" id="tagline">Throw a tool at the problem.</p>
+    </div>
+    <label class="search"><input type="search" id="q" placeholder="What are you doing? e.g. reviewing a match" aria-label="Search tools by situation"></label>
+  </header>
+  <nav class="crumbs" id="crumbs" aria-label="Folder path"></nav>
+  <main id="view"><p class="empty">Loading the shelves…</p></main>
+  <footer>Each tool is built for a real situation. Folders follow the situation you're in; the AI functions folder holds what Claude can use through the throw.tools connector.</footer>
+</div>
+<script>
+(() => {
+const $ = s => document.querySelector(s);
+const el = (t, c, txt) => { const e = document.createElement(t); if (c) e.className = c; if (txt != null) e.textContent = txt; return e; };
+let REG = null;
+
+function find(path){ let nodes = REG.root, trail = []; for (const id of path){ const n = nodes.find(x => x.type === "folder" && x.id === id); if (!n) break; trail.push(n); nodes = n.children || []; } return { trail, nodes }; }
+function walk(nodes, trail, out){ for (const n of nodes){ if (n.type === "folder") walk(n.children || [], trail.concat(n), out); else out.push({ n, trail }); } return out; }
+
+function crumbs(trail){
+  const c = $("#crumbs"); c.textContent = "";
+  const home = el("a", null, "home"); home.href = "#"; c.append(home);
+  trail.forEach((f, i) => { c.append(document.createTextNode(" / ")); const last = i === trail.length - 1;
+    const a = el(last ? "b" : "a", null, f.name.toLowerCase()); if (!last) a.href = "#" + trail.slice(0, i + 1).map(x => x.id).join("/"); c.append(a); });
+}
+
+function toolCard(n, trail){
+  const a = el("a", "card tool"); a.href = n.href;
+  a.append(el("span", "kind", (trail?.length ? trail.map(t => t.name).join(" / ") + " · " : "") + "tool v" + (n.version || "0")), el("h3", null, n.name));
+  if (n.situation) a.append(el("p", "sit", "“" + n.situation + "”"));
+  if (n.blurb) a.append(el("p", null, n.blurb));
+  if (n.tags?.length){ const t = el("div", "tags"); n.tags.forEach(x => t.append(el("span", null, x))); a.append(t); }
+  return a;
+}
+function folderCard(n){
+  const a = el("a", "card folder"); a.href = "#" + n._path;
+  const count = walk(n.children || [], [], []).length;
+  a.append(el("span", "kind", count + " item" + (count === 1 ? "" : "s")), el("h3", null, n.name));
+  if (n.blurb) a.append(el("p", null, n.blurb));
+  return a;
+}
+function fnRows(fns){
+  const box = el("div", "fns");
+  fns.forEach(f => { const r = el("div", "fn"); r.append(el("code", null, f.name), el("span", "m" + (f.mode === "write" ? " write" : ""), f.mode || "read"), el("span", null, f.blurb || "")); box.append(r); });
+  return box;
+}
+
+function render(){
+  if (!REG) return;
+  const q = $("#q").value.trim().toLowerCase();
+  const v = $("#view"); v.textContent = "";
+  if (q){
+    crumbs([]);
+    const hits = walk(REG.root, [], []).filter(({ n }) => [n.name, n.situation, n.blurb, ...(n.tags || [])].join(" ").toLowerCase().includes(q));
+    const tools = hits.filter(h => h.n.type === "tool"), fns = hits.filter(h => h.n.type === "function");
+    v.append(el("h2", null, `Matches for “${$("#q").value.trim()}”`));
+    if (!hits.length) v.append(el("p", "blurb", "Nothing yet. That might be the next tool to build."));
+    if (tools.length){ const g = el("div", "grid"); g.style.marginTop = "14px"; tools.forEach(h => g.append(toolCard(h.n, h.trail))); v.append(g); }
+    if (fns.length){ const s = el("section"); s.style.marginTop = "18px"; s.append(el("h4", null, "Claude functions"), fnRows(fns.map(h => h.n))); v.append(s); }
+    return;
+  }
+  const path = location.hash.replace(/^#/, "").split("/").filter(Boolean);
+  const { trail, nodes } = find(path);
+  crumbs(trail);
+  const here = trail[trail.length - 1];
+  const head = el("div"); head.append(el("h2", null, here ? here.name : "All tools"));
+  head.append(el("p", "blurb", here ? (here.blurb || "") : "Pick the situation you're in."));
+  v.append(head);
+  const base = trail.map(t => t.id).join("/");
+  const folders = nodes.filter(n => n.type === "folder").map(n => ({ ...n, _path: (base ? base + "/" : "") + n.id }));
+  const tools = nodes.filter(n => n.type === "tool"), fns = nodes.filter(n => n.type === "function");
+  if (folders.length || tools.length){ const g = el("div", "grid"); g.style.marginTop = "14px"; folders.forEach(f => g.append(folderCard(f))); tools.forEach(t => g.append(toolCard(t))); v.append(g); }
+  if (fns.length){
+    const s = el("section"); s.style.marginTop = "22px";
+    s.append(el("h4", null, "Claude functions in this folder"), fnRows(fns));
+    const how = el("p", "howto"); how.style.marginTop = "12px";
+    how.append("Claude reaches these through one connector: ", el("code", null, location.origin + "/mcp/<site key>"), ". Add it once in Claude's settings under Connectors; every new function shows up automatically.");
+    s.append(how); v.append(s);
+  }
+  if (!folders.length && !tools.length && !fns.length) v.append(el("p", "blurb", "Empty folder."));
+}
+
+fetch("/registry.json", { cache: "no-cache" }).then(r => r.json()).then(j => { REG = j; if (j.tagline) $("#tagline").textContent = j.tagline; render(); })
+  .catch(() => { $("#view").textContent = "Couldn't load the tool list. Refresh to try again."; });
+addEventListener("hashchange", render);
+$("#q").addEventListener("input", render);
+})();
+</script>
+</body></html>
