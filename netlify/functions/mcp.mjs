@@ -54,7 +54,15 @@ function buildServer() {
     { game }, async ({ game }) => text((await getAnnotations(game)) || { none: true }));
 
   server.tool("save_annotations",
-    "Director's Cut: REPLACE the overlay annotation file for a game. Format attention-overlay/1: {format, version, samples:[t...], tracks:{claude:[{t,x,y,dwell,read}], you:[{t,x,y,dwell,label}]}, notes:[{t0,t1,x,y|box:[x,y,w,h],priority:1-4,kind?,text,read?,show?}], conclusions:[{t,dur,text,confidence,evidence:[[x,y]],caveat}]}. x/y are 0..1 of the frame. Read the existing file first and keep what should stay.",
+    "Director's Cut: REPLACE the overlay annotation file for a game. Format attention-overlay/1.1. " +
+    "Top level: {format, version, samples:[t...], tracks:{claude:[{t,x,y,dwell,read}], you:[{t,x,y,dwell,label}]}, notes:[...], conclusions:[{t,dur,text,confidence 0-1,evidence:[[x,y]],caveat}]}. " +
+    "x/y/box are 0..1 of the video frame; t/t0/t1 are VIDEO seconds. " +
+    "Each note: {t0,t1, x,y | box:[x,y,w,h], priority 1-4, text (<=8 words on screen is ideal), read? (what Claude read there, shown in Under the hood), show? 'coach'|'hood', kind?}. " +
+    "kind: 'plan' (banner, no position) | 'good' (reward a good decision; score:+N, pops +N and adds to the GOOD tally) | 'bad' (costly decision; score:N, adds to COSTLY tally) | 'missed' | 'warn' | " +
+    "'path' (Path B: an alternative route; alt:{name:'Path B', steps:[...], outcome:'where it leads', confidence 0-1}; drawn violet and dashed). " +
+    "Any note may carry path:[[x,y],...] (an arrow that draws itself on, telestrator style; width: line width, use it to encode army size like Minard), drawSec (draw-on seconds), dashed, " +
+    "label_at:[x,y] (callout position), hold:N (freeze the video N seconds at t0 so a big point can be read; use for P1 lessons only). " +
+    "Visual language: one job per mark, solid=seen / dashed=guess, at most 3 cues at once, only P1 pulses, colours mean the same as on the timeline. Read the existing file first and keep what should stay.",
     { game, annotations: z.record(z.any()).describe("The full annotation object") },
     async ({ game, annotations }) => {
       const s = JSON.stringify(annotations);

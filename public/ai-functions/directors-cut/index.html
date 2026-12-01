@@ -248,8 +248,8 @@ input[type=text],input[type=number],select{background:var(--panel2);border:1px s
 "use strict";
 const $ = s => document.querySelector(s);
 const PROTO = { v: "v2", sweep: 10, step: 2, diff: 14, gap: 3, q: 0.9, maxW: 2560 };
-const COL = { claude:"#40d6ff", you:"#ffba30", ink:"#0e1016", white:"#f5f7fa", good:"#5ae678",
-  p:{1:"#ff4848",2:"#ff9628",3:"#f0dc50",4:"#c8cdd7"}, kind:{good:"#5ae678",missed:"#ff4848",warn:"#ff9628"} };
+const COL = { claude:"#40d6ff", you:"#ffba30", ink:"#0e1016", white:"#f5f7fa", good:"#5ae678", path:"#b07cff",
+  p:{1:"#ff4848",2:"#ff9628",3:"#f0dc50",4:"#c8cdd7"}, kind:{good:"#5ae678",bad:"#ff4848",missed:"#ff4848",warn:"#ff9628",path:"#b07cff"} };
 
 const CAT = {
   sweep:{c:"#8b97a4",a:.3,label:"Baseline sweep"}, change:{c:"#9be8ff",a:.65,label:"Screen change"},
@@ -358,7 +358,22 @@ $("#play").onclick = () => vid.paused ? vid.play() : vid.pause();
 vid.addEventListener("play", ()=>{ $("#play").textContent="Pause"; loop(); });
 vid.addEventListener("pause", ()=>{ $("#play").textContent="Play"; draw(); });
 vid.addEventListener("seeked", draw);
-function loop(){ draw(); if(!vid.paused) requestAnimationFrame(loop); }
+function loop(){ if(!vid.paused && holdCheck(vid)) return; draw(); if(!vid.paused) requestAnimationFrame(loop); }
+// Freeze-frame: a note with hold:N pauses the video N seconds at its start so the point can be read
+const heldDone=new Set();
+function holdCheck(v){
+  if(st.mode==="off" || !st.ann) return false;
+  const t=v.currentTime;
+  for(const n of allNotes()){ const hk=n.t0+"|"+(n.text||""); if(!(n.hold>0) || heldDone.has(hk)) continue;
+    if(t>=n.t0 && t<n.t0+0.5){ heldDone.add(hk); v.pause(); st.holding=n; const t0=performance.now();
+      const spin=()=>{ const el2=(performance.now()-t0)/1000; st.holdExtra=el2;
+        if(el2>=n.hold || !st.holding){ st.holding=null; st.holdExtra=0; v.play(); return; }
+        if(!st.recording) { const c=ov.getContext("2d"); c.clearRect(0,0,ov.width,ov.height); drawOverlay(c,ov.width,ov.height,t,st.mode,t+el2); drawTimeline(t); }
+        requestAnimationFrame(spin); };
+      spin(); return true; } }
+  return false;
+}
+vid.addEventListener("seeked", ()=>{ for(const k of [...heldDone]) if(parseFloat(k)>vid.currentTime) heldDone.delete(k); });
 document.querySelectorAll(".seg button").forEach(b => b.onclick = () => {
   st.mode = b.dataset.mode; document.querySelectorAll(".seg button").forEach(x=>x.setAttribute("aria-pressed", x===b)); draw();
 });
@@ -421,20 +436,66 @@ function allNotes(){
   return mine.concat(yours);
 }
 
-function drawOverlay(c,W,H,t,mode){
+function drawOverlay(c,W,H,t,mode,anim){
   if(mode==="off") return;
-  const s=Math.max(.85,W/1280), pulse=.5+.5*Math.sin(t*2*Math.PI*1.3);
-  if(mode==="coach") drawCoach(c,W,H,t,s,pulse); else drawHood(c,W,H,t,s);
+  anim = anim ?? t;
+  const s=Math.max(.85,W/1280), pulse=.5+.5*Math.sin(anim*2*Math.PI*1.3);
+  if(mode==="coach"){ drawCoach(c,W,H,t,s,pulse,anim); drawScore(c,W,H,t,s,anim); } else drawHood(c,W,H,t,s);
+  if(st.holding){ label(c,W/2,H-70*s,"❚❚ held: "+(st.holding.text||"").slice(0,60),{size:Math.round(12*s),weight:700,fg:COL.ink,bg:COL.white,pad:Math.round(6*s),maxw:600*s,anchor:"lt"}); }
   // header chip
   const col = mode==="hood"?COL.claude:COL.you, title = mode==="hood"?"UNDER THE HOOD · what Claude looked at":"COACH · where your eyes should go";
   label(c,10*s,10*s,`${title}   ${fmt(t)}`,{size:Math.round(13*s),weight:700,accent:col,pad:Math.round(7*s),maxw:900*s});
 }
 
-function drawCoach(c,W,H,t,s,pulse){
+// polyline arrow that draws itself on (telestrator style); width can encode troops (Minard)
+function pathArrow(c,W,H,pts,col,width,alpha,prog,dashed){
+  if(!pts||pts.length<2) return; const P=pts.map(([x,y])=>[x*W,y*H]);
+  const seg=[]; let L=0; for(let i=1;i<P.length;i++){ const d=Math.hypot(P[i][0]-P[i-1][0],P[i][1]-P[i-1][1]); seg.push(d); L+=d; }
+  let left=L*Math.max(0,Math.min(1,prog)); if(left<=1) return;
+  c.save(); c.globalAlpha=alpha; c.strokeStyle=col; c.lineWidth=width; c.lineCap="round"; c.lineJoin="round"; if(dashed) c.setLineDash([width*2.2,width*1.6]);
+  c.beginPath(); c.moveTo(P[0][0],P[0][1]); let end=P[0], ang=0;
+  for(let i=1;i<P.length&&left>0;i++){ const d=seg[i-1], u=Math.min(1,left/d); end=[P[i-1][0]+(P[i][0]-P[i-1][0])*u, P[i-1][1]+(P[i][1]-P[i-1][1])*u]; ang=Math.atan2(P[i][1]-P[i-1][1],P[i][0]-P[i-1][0]); c.lineTo(end[0],end[1]); left-=d; }
+  c.stroke(); c.setLineDash([]);
+  const hd=Math.max(12,width*2.6); c.fillStyle=col; c.beginPath(); c.moveTo(end[0]+Math.cos(ang)*hd*.35,end[1]+Math.sin(ang)*hd*.35);
+  c.lineTo(end[0]-hd*Math.cos(ang-.5),end[1]-hd*Math.sin(ang-.5)); c.lineTo(end[0]-hd*Math.cos(ang+.5),end[1]-hd*Math.sin(ang+.5)); c.fill(); c.restore();
+}
+// running tally of good / costly calls, with a pop when one lands
+function drawScore(c,W,H,t,s,anim){
+  const ns=allNotes().filter(n=>n.kind==="good"||n.kind==="bad");
+  if(!ns.length) return;
+  const g=ns.filter(n=>n.kind==="good"&&n.t0<=t).reduce((a,n)=>a+(n.score??1),0), b=ns.filter(n=>n.kind==="bad"&&n.t0<=t).reduce((a,n)=>a+Math.abs(n.score??1),0);
+  const r=label(c,W-12*s,10*s,`GOOD ${g}  ·  COSTLY ${b}`,{size:Math.round(15*s),weight:700,anchor:"rt",accent:g>=b?COL.good:COL.p[1],pad:Math.round(7*s)});
+  for(const n of ns){ const age=anim-n.t0; if(age<0||age>1.6) continue;
+    const good=n.kind==="good", u=age/1.6, [ax,ay]=n.box?[(n.box[0]+n.box[2]/2),(n.box[1])]:[n.x,n.y];
+    const x=ax*W, y=ay*H-40*s-u*50*s, k=1+Math.sin(Math.min(1,age/.25)*Math.PI)*.35;
+    c.save(); c.globalAlpha=1-u*u; c.font=`800 ${Math.round(26*s*k)}px Barlow, sans-serif`; c.textAlign="center"; c.textBaseline="middle";
+    c.lineWidth=5*s; c.strokeStyle=COL.ink; const txt=(good?"+":"−")+Math.abs(n.score??1); c.strokeText(txt,x,y); c.fillStyle=good?COL.good:COL.p[1]; c.fillText(txt,x,y);
+    if(good){ for(let i=0;i<8;i++){ const a=i/8*Math.PI*2, rr=(18+u*40)*s; c.fillRect(x+Math.cos(a)*rr-2,y+Math.sin(a)*rr-2,4,4); } }
+    c.restore();
+    if(age<.12){ c.save(); c.globalAlpha=.5*(1-age/.12); c.strokeStyle=good?COL.good:COL.p[1]; c.lineWidth=10*s; c.strokeRect(5,5,W-10,H-10); c.restore(); }
+  }
+}
+function drawCoach(c,W,H,t,s,pulse,anim){
+  anim = anim ?? t;
   const act = allNotes().filter(n=>n.show!=="hood").map(n=>[n,fade(t,n.t0,n.t1)]).filter(x=>x[1]>0);
   for(const [n,a] of act) if(n.kind==="plan") label(c,W/2-300*s,46*s,"PLAN  "+n.text,{size:Math.round(15*s),accent:COL.you,alpha:a,maxw:600*s,pad:Math.round(10*s)});
   const slots=[];
-  act.filter(x=>x[0].kind!=="plan").sort((a,b)=>(b[0].priority||2)-(a[0].priority||2)).forEach(([n,a])=>{
+  // paths (any note with path:[[x,y]..]); Path B routes are violet, dashed, ghostly
+  for(const [n,a] of act){ if(!n.path) continue;
+    const alt=n.kind==="path", col=alt?COL.path:(COL.kind[n.kind]||COL.p[n.priority||2]);
+    const w=(n.width||(alt?5:4))*s, prog=(anim-n.t0)/(n.drawSec||1.2);
+    pathArrow(c,W,H,n.path,col,w,a*(alt?.85:1),prog,alt||n.dashed); }
+  // Path B card (bottom-left, stacked upward): what could have been done instead, and where it leads
+  let altBottom=H-40*s;
+  for(const [n,a] of act){ if(n.kind!=="path") continue;
+    const lines=[{t:`${(n.alt?.name||"PATH B").toUpperCase()}  ${n.text||""}`,o:{size:Math.round(15*s),weight:700,accent:COL.path,pad:Math.round(9*s)}}];
+    (n.alt?.steps||[]).forEach((st2,i)=>lines.push({t:`${i+1}. ${st2}`,o:{size:Math.round(13*s),weight:500,accent:COL.path,pad:Math.round(6*s)}}));
+    if(n.alt?.outcome) lines.push({t:"→ "+n.alt.outcome,o:{size:Math.round(13*s),weight:700,fg:COL.ink,bg:COL.path,pad:Math.round(6*s)}});
+    if(n.alt?.confidence!=null) lines.push({t:`confidence ${Math.round(n.alt.confidence*100)}%`,o:{size:Math.round(11*s),weight:600,pad:Math.round(4*s)}});
+    let y=altBottom, top=y;
+    for(const ln of lines.reverse()){ const r=label(c,12*s,y,ln.t,{...ln.o,alpha:a,maxw:400*s,anchor:"lb"}); slots.push(r); y=r[1]-3*s; top=r[1]; }
+    altBottom=top-12*s; }
+  act.filter(x=>x[0].kind!=="plan"&&x[0].kind!=="path"||(x[0].kind==="path"&&(x[0].x!=null||x[0].box))).sort((a,b)=>(b[0].priority||2)-(a[0].priority||2)).forEach(([n,a])=>{
     const p=n.priority||2, you=n.src==="you";
     const col = you?COL.you:(COL.kind[n.kind]||COL.p[p]);
     const alpha=a*({1:1,2:.95,3:.8,4:.6}[p]), lw={1:5,2:4,3:3,4:2}[p]*s;
@@ -450,7 +511,7 @@ function drawCoach(c,W,H,t,s,pulse){
     else { lx=cx+(r+70*s)*(cx<W*.6?1:-1); ly=cy>H*.3?cy-(r+50*s):cy+r+40*s; }
     const anc=(lx>=cx?"l":"r")+(ly>=cy?"t":"b");
     for(const [ox0,oy0,ox1,oy1] of slots) if(lx>ox0-10&&lx<ox1+10&&ly>oy0-10&&ly<oy1+10) ly = anc[1]==="t"?oy1+8:oy0-8;
-    const tag = you?"YOU  ":({missed:"MISSED  ",good:"GOOD  "}[n.kind]||"");
+    const tag = you?"YOU  ":({missed:"MISSED  ",good:"GOOD  ",bad:"COSTLY  ",path:(n.alt?.name||"PATH B").toUpperCase()+"  "}[n.kind]||"");
     const rect=label(c,lx,ly,tag+n.text,{size:Math.round({1:17,2:15,3:13,4:12}[p]*s),weight:p<=2?600:500,accent:col,alpha,maxw:{1:340,2:300,3:240,4:200}[p]*s,anchor:anc,badge:p,pad:Math.round(8*s)});
     slots.push(rect);
     if(p<=3){ const bx=anc[0]==="l"?rect[0]:rect[2], by=(rect[1]+rect[3])/2, ang=Math.atan2(cy-by,cx-bx);
@@ -517,7 +578,7 @@ function draw(){
   const t=vid.currentTime||0;
   $("#tc").textContent = fmt(t)+" / "+fmt(st.dur);
   const c=ov.getContext("2d"); c.clearRect(0,0,ov.width,ov.height);
-  drawOverlay(c,ov.width,ov.height,t,st.mode);
+  drawOverlay(c,ov.width,ov.height,t,st.mode,t+(st.holdExtra||0));
   drawTimeline(t);
 }
 function view(){ const span=st.dur/st.zoom; let a=(vid.currentTime||0)-span/2; a=Math.max(0,Math.min(st.dur-span,a)); return [a,span]; }
@@ -557,7 +618,9 @@ function drawTimeline(t){
   for(const cp of st.caps) glyph(c,X(cp.t),y0(1)+hh,hh,d,catOf(cp),cp.by||(catOf(cp)==="request"||catOf(cp)==="manual"?"you":"auto"),cp.priority||(catOf(cp)==="sweep"?4:3),false);
   for(const sm of st.ann?.samples||[]){ const x=X(sm); c.fillStyle="rgba(64,214,255,.35)"; c.fillRect(x-.5*d,y0(1),1*d,hh*.3); }
   // Claude's overlay notes
-  for(const n of st.ann?.notes||[]){ if(n.kind==="plan"){ c.fillStyle="rgba(255,186,48,.25)"; c.fillRect(X(n.t0),y0(2),Math.max(2,X(n.t1)-X(n.t0)),hh); continue; }
+  for(const n of st.ann?.notes||[]){ if(n.kind==="good"||n.kind==="bad"){ c.fillStyle=n.kind==="good"?COL.good:COL.p[1]; c.font=`800 ${12*d}px Barlow`; c.textAlign="center"; c.fillText(n.kind==="good"?"✓":"✗",X(n.t0),y0(2)+hh/2); c.textAlign="left"; continue; }
+    if(n.kind==="path"){ c.fillStyle="rgba(176,124,255,.45)"; c.fillRect(X(n.t0),y0(2)+hh*.6,Math.max(3*d,X(n.t1)-X(n.t0)),hh*.4); continue; }
+    if(n.kind==="plan"){ c.fillStyle="rgba(255,186,48,.25)"; c.fillRect(X(n.t0),y0(2),Math.max(2,X(n.t1)-X(n.t0)),hh); continue; }
     const p=n.priority||2; c.fillStyle=COL.kind[n.kind]||COL.p[p]; const yy=y0(2)+(p-1)*hh/4; c.fillRect(X(n.t0),yy,Math.max(3*d,X(n.t1)-X(n.t0)),hh/4-1); }
   // you: notes + requests
   for(const n of st.notes){ c.fillStyle=COL.you; c.fillRect(X(n.t0),y0(3)+hh*.25,Math.max(3*d,X(n.t1)-X(n.t0)),hh*.5); }
@@ -869,10 +932,12 @@ $("#recBtn").onclick=async()=>{
   rec.ondataavailable=e=>e.data.size&&chunks.push(e.data);
   st.recording=true; $("#recBtn").disabled=true; $("#recStop").hidden=false;
   await seek(vid,from); rec.start(1000); await vid.play();
+  const savedMode=st.mode; st.mode=mode; heldDone.clear();
   const tick=()=>{
-    const t=vid.currentTime; c.drawImage(vid,0,0,W,H); drawOverlay(c,W,H,t,mode);
+    if(!st.holding && !vid.paused) holdCheck(vid);
+    const t=vid.currentTime; c.drawImage(vid,0,0,W,H); drawOverlay(c,W,H,t,mode,t+(st.holdExtra||0));
     $("#recBar").style.width=((t-from)/(to-from)*100)+"%";
-    if(t>=to||vid.ended||!st.recording){ vid.pause(); rec.stop(); return; }
+    if(t>=to||vid.ended||!st.recording){ st.holding=null; st.holdExtra=0; st.mode=savedMode; vid.pause(); rec.stop(); return; }
     requestAnimationFrame(tick);
   }; tick();
   rec.onstop=async()=>{
