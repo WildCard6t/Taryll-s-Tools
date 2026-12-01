@@ -1,7 +1,7 @@
 // Web API used by the tool pages. Every call needs the header  x-tools-key: <TOOLS_KEY>.
 import { GAME_RE, ID_RE, KINDS, keyOk, listGames, listCaptures, saveCapture, getImage,
   getAnnotations, saveAnnotations, listItems, saveItem, deleteItem,
-  getPlan, getProfile, getSkimIndex, putJSON, putBin, getBin, savePlanMerged } from "../lib/store.mjs";
+  getPlan, getProfile, getSkimIndex, putJSON, putBin, getBin, savePlanMerged, getJSON } from "../lib/store.mjs";
 
 const json = (data, status = 200) => new Response(JSON.stringify(data), { status, headers: { "content-type": "application/json", "cache-control": "no-store" } });
 const bad = (msg, status = 400) => json({ error: msg }, status);
@@ -31,7 +31,7 @@ export default async (req) => {
         const clean = { t: +meta.t || 0, clock: String(meta.clock || ""), reasons: Array.isArray(meta.reasons) ? meta.reasons.slice(0, 6).map(String) : [],
           protocol: String(meta.protocol || ""), w: +meta.w || 0, h: +meta.h || 0, diff: meta.diff ?? null, source: String(meta.source || "").slice(0, 120),
           category: String(meta.category || "sweep").slice(0, 20), by: String(meta.by || "auto").slice(0, 10), priority: +meta.priority || 3,
-          momentId: meta.momentId ? String(meta.momentId).slice(0, 64) : null };
+          momentId: meta.momentId ? String(meta.momentId).slice(0, 64) : null, run: meta.run ? String(meta.run).slice(0, 40) : null };
         await saveCapture(game, id, clean, full, med instanceof Blob && med.size ? med : null);
         return json({ ok: true, id });
       }
@@ -56,6 +56,15 @@ export default async (req) => {
         return json({ ok: true, id });
       }
       if (m === "DELETE" && b && ID_RE.test(b)) { await deleteItem(game, a, b); return json({ ok: true }); }
+    }
+    // ---- same-video recognition: fp/<fingerprint> -> game folder ----
+    if (route === "fp" && game && /^[0-9a-f]{40}$/.test(game)) {
+      if (m === "GET") return json({ match: (await getJSON(`fp/${game}`)) || null });
+      if (m === "PUT") { const body = await req.json(); if (!GAME_RE.test(body?.game || "")) return bad("Bad game");
+        const cur = (await getJSON(`fp/${game}`)) || { names: [] };
+        const names = [...new Set([...(cur.names || []), String(body.name || "").slice(0, 160)])].filter(Boolean).slice(-20);
+        await putJSON(`fp/${game}`, { game: cur.game || body.game, names, size: +body.size || 0, firstSeen: cur.firstSeen || new Date().toISOString() });
+        return json({ ok: true, game: cur.game || body.game }); }
     }
     // ---- v2 ----
     if (route === "plan" && game) {

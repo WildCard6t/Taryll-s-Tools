@@ -376,6 +376,29 @@ $("#gamePick").onchange=e=>{ const g=e.target.value; if(g && g!==st.gid) openGam
 addEventListener("beforeunload",e=>{ if(st.capturing||st.skimming||st.collecting||st.recording||planDirty){ e.preventDefault(); e.returnValue=""; } });
 vid.addEventListener("seeked",()=>rememberPos()); vid.addEventListener("pause",()=>{ posTimer=0; rememberPos(); }); vid.addEventListener("timeupdate",()=>rememberPos());
 
+// ---------- same-video recognition: fingerprint = SHA-256 of size + first and last 2 MB ----------
+async function fingerprint(f){
+  const C=2*1024*1024, a=await f.slice(0,C).arrayBuffer(), b=await f.slice(Math.max(0,f.size-C)).arrayBuffer();
+  const u=new Uint8Array(a.byteLength+b.byteLength+8); u.set(new Uint8Array(a),0); u.set(new Uint8Array(b),a.byteLength);
+  new DataView(u.buffer).setFloat64(u.length-8,f.size);
+  const h=new Uint8Array(await crypto.subtle.digest("SHA-256",u)); return [...h].map(x=>x.toString(16).padStart(2,"0")).join("").slice(0,40);
+}
+async function recognise(f){
+  if(!online) return null;
+  try{
+    const fp=await fingerprint(f); st.fp=fp;
+    const {match}=await api(`fp/${fp}`);
+    if(match?.game && match.game!==st.gid){ const was=st.gid; st.gid=match.game; $("#gidChip").textContent=st.gid;
+      toast(`Recognised: same video as ${match.game}${match.names?.[0]?` (first seen as ${match.names[0]})`:""}. Using its saved work instead of starting ${was} from scratch.`); }
+    await api(`fp/${fp}`,{method:"PUT",headers:{"content-type":"application/json"},body:JSON.stringify({game:st.gid,name:f.name,size:f.size})});
+    return match;
+  }catch{ return null; }
+}
+function doneSummary(){
+  const runs=[...new Set(st.caps.map(c=>c.run).filter(Boolean))];
+  return `${st.caps.length} screenshots saved${runs.length?` over ${runs.length} run${runs.length>1?"s":""}`:""} · skim ${st.skim?"done":"not done"} · ${(st.plan?.moments||[]).length} moments planned. Running again only adds what's missing.`;
+}
+
 function gidFrom(name){ const m=name.match(/^(G\d+)/i); return m?m[1].toUpperCase():name.replace(/\.[^.]+$/,"").replace(/[^A-Za-z0-9_-]/g,"_").slice(0,40)||"game"; }
 
 function loadFile(f,handle){
@@ -385,15 +408,18 @@ function loadFile(f,handle){
   objURL = URL.createObjectURL(f);
   vid.src = objURL; probe.src = objURL;
   st.gid = gidFrom(f.name); st.file = f.name; $("#gidChip").textContent = st.gid;
-  if(handle) idb.set("v:"+st.gid, handle); ls.set("tt_last",{gid:st.gid}); if($("#gamePick").value!==st.gid) refreshGames();
+  const recog=recognise(f);
   setStatus("Loading " + f.name + "…");
-  vid.onloadedmetadata = () => {
+  vid.onloadedmetadata = async () => {
+    const match=await recog;
+    if(handle) idb.set("v:"+st.gid, handle); ls.set("tt_last",{gid:st.gid}); refreshGames();
     st.dur = vid.duration;
     $("#drop").hidden = true; screen.hidden = false; $("#transport").hidden = false; $("#tlwrap").hidden = false;
     $("#recTo").placeholder = fmt(st.dur);
     $("#runCap").disabled = false; $("#recBtn").disabled = false; $("#runSkim").disabled=false; $("#addMoment").disabled=false; $("#approve").disabled=false;
     $("#capMsg").textContent = `${fmt(st.dur)} long, ${vid.videoWidth}×${vid.videoHeight}. Ready to capture.`;
-    setStatus(f.name); sizeScreen(); load(); draw();
+    setStatus(f.name); sizeScreen(); await load(); draw();
+    if(st.caps.length||st.skim||st.plan?.moments?.length){ $("#capMsg").textContent=doneSummary(); if(!match) toast(`${st.gid}: ${doneSummary()}`); }
     const pos=+(ls.get("tt_pos_"+st.gid)||0); if(pos>1 && pos<st.dur-1){ vid.currentTime=pos; toast(`Back where you left off: ${fmt(pos)}`); }
   };
 }
@@ -781,7 +807,7 @@ async function runProtocol(onlyRules){
   if(st.capturing) return;
   if(!online){ showKey(true); return; }
   st.capturing=true; st.stopCap=false; $("#runCap").disabled=true; $("#stopCap").hidden=false;
-  const plan=buildPlan(onlyRules); let prev=null, last=-99, saved=0, skipped=0;
+  const plan=buildPlan(onlyRules); let prev=null, last=-99, saved=0, skipped=0; const run=(onlyRules?"request ":"protocol ")+new Date().toISOString().slice(0,16).replace("T"," ");
   try{
     for(let k=0;k<plan.length;k++){
       if(st.stopCap) break;
@@ -792,14 +818,14 @@ async function runProtocol(onlyRules){
       if(why.includes("scan") && df>=PROTO.diff && t-last>=PROTO.gap) reasons.push("change");
       if(reasons.length){
         const cat=reasons.includes("request")?"request":reasons.includes("change")?"change":"sweep";
-        const ok=await storeCapture(t,reasons,{diff:+df.toFixed(1), category:cat, by:cat==="request"?"you":"auto", priority:cat==="sweep"?4:3});
+        const ok=await storeCapture(t,reasons,{run, diff:+df.toFixed(1), category:cat, by:cat==="request"?"you":"auto", priority:cat==="sweep"?4:3});
         if(ok){ saved++; last=t; } else skipped++;
       }
       $("#capBar").style.width=((k+1)/plan.length*100)+"%";
       $("#capMsg").textContent=`Scanning ${fmt(t)} of ${fmt(st.dur)} · ${saved} new · ${skipped} already had`;
       if(k%5===0){ renderThumbs(); draw(); }
     }
-    $("#capMsg").textContent=`${st.stopCap?"Stopped":"Done"}. ${saved} new screenshots, ${skipped} already captured. Folder ${st.gid}, protocol ${PROTO.v}.`;
+    $("#capMsg").textContent=`${st.stopCap?"Stopped":"Done"}. This run added ${saved} new screenshots; ${skipped} were already saved. Folder ${st.gid}, protocol ${PROTO.v}. ${doneSummary()}`;
   }catch(e){ $("#capMsg").textContent="Stopped by an error: "+(e.message||e.code)+". Run again to continue; it skips what's done."; }
   st.capturing=false; $("#runCap").disabled=false; $("#stopCap").hidden=true; renderThumbs(); draw();
 }
@@ -811,7 +837,7 @@ function renderThumbs(){
   $("#capCount").textContent = st.caps.length?`(${st.caps.length})`:"";
   if(!st.caps.length){ box.appendChild(el("div","empty","None yet for this game.")); return; }
   for(const cp of st.caps){
-    const b=el("button","thumb"); b.title=`${cp.clock} · ${(cp.reasons||[]).join(", ")}`;
+    const b=el("button","thumb"); b.title=`${cp.clock} · ${(cp.reasons||[]).join(", ")}${cp.run?" · "+cp.run:""}`;
     const img=new Image(); img.alt=""; thumbSrc(cp.id).then(u=>img.src=u).catch(()=>{}); b.appendChild(img);
     const dot=el("i","r"); dot.style.background=CAT[catOf(cp)]?.c||COL.claude; b.appendChild(dot);
     b.appendChild(el("span",null,cp.clock+" "+(cp.reasons||[]).join("+")));
@@ -887,13 +913,13 @@ $("#approve").onclick=async()=>{
   const ms=(st.plan?.moments||[]); if(!ms.length){ toast("No moments to collect yet."); return; }
   st.collecting=true; st.stopCol=false; $("#approve").disabled=true; $("#stopCol").hidden=false;
   st.plan.status="approved"; savePlanDoc();
-  let saved=0, crops=0;
+  let saved=0, crops=0; const run="collect "+new Date().toISOString().slice(0,16).replace("T"," ");
   try{
     for(let k=0;k<ms.length;k++){
       if(st.stopCol) break; const m=ms[k];
       await seek(probe,m.t);
       const cid=("m-"+m.id).slice(0,64);
-      const ok=await storeCapture(m.t,[m.category],{id:cid,category:m.category,by:m.by||"claude",priority:m.priority||3,momentId:m.id});
+      const ok=await storeCapture(m.t,[m.category],{run,id:cid,category:m.category,by:m.by||"claude",priority:m.priority||3,momentId:m.id});
       if(ok){ saved++; crops+=await postCrops(cid); }
       $("#colBar").style.width=((k+1)/ms.length*100)+"%"; $("#colMsg").textContent=`${k+1}/${ms.length} moments · ${saved} new screenshots · ${crops} close-ups`;
     }
