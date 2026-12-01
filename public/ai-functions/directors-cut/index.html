@@ -111,6 +111,7 @@ input[type=text],input[type=number],select{background:var(--panel2);border:1px s
 .pop{position:absolute;z-index:5;background:var(--panel);border:1px solid var(--you);border-radius:6px;padding:10px;display:grid;gap:8px;width:min(300px,90%)}
 .toast{position:fixed;left:50%;bottom:calc(20px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);background:var(--panel2);border:1px solid var(--line);padding:9px 14px;border-radius:6px;font-size:14px;z-index:20;max-width:90vw}
 .warn{color:var(--p2);font-size:13px}
+body.dragging::after{content:"Drop the video to open it";position:fixed;inset:10px;border:3px dashed var(--you);border-radius:12px;background:rgba(13,16,20,.82);display:grid;place-items:center;font:700 28px/1 var(--f-head);color:var(--you);text-transform:uppercase;z-index:50;pointer-events:none}
 #recOut video{width:100%;border-radius:5px;border:1px solid var(--line)}
 @media (prefers-reduced-motion:reduce){.progress div{transition:none}}
 </style>
@@ -136,14 +137,16 @@ input[type=text],input[type=number],select{background:var(--panel2);border:1px s
         <li><b>Direct Claude in Chat.</b> Ask it to track something and it turns that into extra capture times.</li>
         <li><b>Watch with the overlay</b> (Coach or Under the hood) and record it out as a video.</li>
       </ol>
-      <div class="row"><span class="btn primary">Choose video…</span><span class="empty">or drop a file here. Name it like <code>G02_…mp4</code> to set the folder.</span></div>
+      <div class="row"><span class="btn primary">Choose video…</span><span class="empty">or drag the file from File Explorer onto this page. Name it like <code>G02_…mp4</code> to set the folder.</span></div>
+      <div class="warn" id="pickWarn" hidden></div>
       <input type="file" id="file" accept="video/*" hidden>
     </label>
 
     <div class="stillbar" id="stillBar" hidden>
-      <span>Viewing saved results for <b id="stillGid"></b> without the video. Scrub the timeline to see the screenshots. Reopen the video to play, capture or export.</span>
+      <span>Viewing saved results for <b id="stillGid"></b> without the video. Scrub the timeline to see the screenshots. Reopen the video (or drag it onto this page) to play, capture or export.</span>
       <button class="btn primary" id="reopen">Reopen video</button>
       <button class="btn" id="otherVid">Open a different video</button>
+      <div class="warn" id="pickWarn2" hidden style="flex-basis:100%"></div>
     </div>
     <div class="screen" id="screen" hidden>
       <img id="still" alt="" hidden>
@@ -382,16 +385,11 @@ async function openGame(gid){
   await load(); st.vt=Math.min(st.dur, +(ls.get("tt_pos_"+gid)||0)); showStill(); sizeScreen(); draw();
 }
 // Every "open / reopen / choose video" opens the file explorer. Reopen starts it in the folder the video was last opened from.
-// The explorer is opened straight from the click (browsers refuse it after any waiting). The picker id makes the
-// browser reopen the folder used last time, so "Reopen" lands next to the game's video.
+// Every open / reopen button uses the plain file input, opened straight from the click: it works in every browser
+// (the newer showOpenFilePicker is silently refused in some windows). The same video is still recognised by fingerprint.
 $("#reopen").onclick=()=>pickVideo();
 $("#otherVid").onclick=()=>pickVideo();
-function pickVideo(){
-  if(!window.showOpenFilePicker){ $("#file").click(); return; }   // Firefox, Safari: the classic file dialog
-  showOpenFilePicker({id:"dcut-video", types:[{description:"Video",accept:{"video/*":[".mp4",".webm",".mkv",".mov"]}}]})
-    .then(async([h])=>loadFile(await h.getFile(),h))
-    .catch(e=>{ if(e?.name!=="AbortError"){ toast("The file explorer didn't open here, so using the basic file dialog."); $("#file").click(); } });
-}
+function pickVideo(){ $("#file").click(); }
 async function refreshGames(){
   try{ const {games}=await api("games"); const sel=$("#gamePick"); const cur=st.gid; sel.textContent="";
     const o0=el("option",null,"Saved games…"); o0.value=""; sel.append(o0);
@@ -451,11 +449,27 @@ function loadFile(f,handle){
   };
 }
 $("#file").addEventListener("change", e => { const f=e.target.files[0]; e.target.value=""; if(f) loadFile(f); });
+// Some browser windows (e.g. the Claude app's built-in browser) close every file dialog instantly.
+// Spot that and say what works instead: drag the file in, or use Chrome / Edge.
+let pickAt=0;
+$("#file").addEventListener("click",()=>{ pickAt=performance.now(); });
+$("#file").addEventListener("cancel",()=>{ if(performance.now()-pickAt<600) pickerBlocked(); });
+function pickerBlocked(){
+  const msg="This browser window blocked the file explorer. Drag the video from File Explorer onto this page instead, or open tarylltools.netlify.app in a normal browser window (Arc, Chrome or Edge).";
+  $("#pickWarn").textContent=msg; $("#pickWarn").hidden=false; $("#pickWarn2").textContent=msg; $("#pickWarn2").hidden=false; toast(msg);
+}
+// Drop a video anywhere on the page (also while viewing saved results).
 const drop=$("#drop");
-["dragenter","dragover"].forEach(ev=>drop.addEventListener(ev,e=>{e.preventDefault();drop.classList.add("hot");}));
-["dragleave","drop"].forEach(ev=>drop.addEventListener(ev,e=>{e.preventDefault();drop.classList.remove("hot");}));
-drop.addEventListener("drop", async e => { const f=e.dataTransfer.files[0]; let hp=null; try{ hp=e.dataTransfer.items?.[0]?.getAsFileSystemHandle?.(); }catch{} const h=hp?await hp.catch(()=>null):null; loadFile(f,h&&h.kind==="file"?h:null); });
-drop.addEventListener("click", e => { if(!window.showOpenFilePicker) return; e.preventDefault(); pickVideo(); });
+let dragDepth=0;
+const isFileDrag=e=>[...(e.dataTransfer?.types||[])].includes("Files");
+addEventListener("dragenter",e=>{ if(!isFileDrag(e)) return; e.preventDefault(); dragDepth++; document.body.classList.add("dragging"); drop.classList.add("hot"); });
+addEventListener("dragover",e=>{ if(!isFileDrag(e)) return; e.preventDefault(); e.dataTransfer.dropEffect="copy"; });
+addEventListener("dragleave",e=>{ if(!isFileDrag(e)) return; if(--dragDepth<=0){ dragDepth=0; document.body.classList.remove("dragging"); drop.classList.remove("hot"); } });
+addEventListener("drop", async e => {
+  if(!isFileDrag(e)) return; e.preventDefault(); dragDepth=0; document.body.classList.remove("dragging"); drop.classList.remove("hot");
+  if(st.capturing||st.collecting||st.skimming||st.hudding||st.recording){ toast("Wait for the current run to finish (or stop it) before opening another video."); return; }
+  const f=e.dataTransfer.files[0]; let hp=null; try{ hp=e.dataTransfer.items?.[0]?.getAsFileSystemHandle?.(); }catch{}
+  const h=hp?await hp.catch(()=>null):null; loadFile(f,h&&h.kind==="file"?h:null); });
 
 function sizeScreen(){
   if(!vid.videoWidth) return;
