@@ -1,6 +1,7 @@
 // Web API used by the tool pages. Every call needs the header  x-tools-key: <TOOLS_KEY>.
 import { GAME_RE, ID_RE, KINDS, keyOk, listGames, listCaptures, saveCapture, getImage,
-  getAnnotations, saveAnnotations, listItems, saveItem, deleteItem } from "../lib/store.mjs";
+  getAnnotations, saveAnnotations, listItems, saveItem, deleteItem,
+  getPlan, getProfile, getSkimIndex, putJSON, putBin, getBin, savePlanMerged } from "../lib/store.mjs";
 
 const json = (data, status = 200) => new Response(JSON.stringify(data), { status, headers: { "content-type": "application/json", "cache-control": "no-store" } });
 const bad = (msg, status = 400) => json({ error: msg }, status);
@@ -28,7 +29,9 @@ export default async (req) => {
         if (!(full instanceof Blob) || full.size === 0) return bad("Missing image");
         if (full.size > 5.5e6) return bad("Image too large", 413);
         const clean = { t: +meta.t || 0, clock: String(meta.clock || ""), reasons: Array.isArray(meta.reasons) ? meta.reasons.slice(0, 6).map(String) : [],
-          protocol: String(meta.protocol || ""), w: +meta.w || 0, h: +meta.h || 0, diff: meta.diff ?? null, source: String(meta.source || "").slice(0, 120) };
+          protocol: String(meta.protocol || ""), w: +meta.w || 0, h: +meta.h || 0, diff: meta.diff ?? null, source: String(meta.source || "").slice(0, 120),
+          category: String(meta.category || "sweep").slice(0, 20), by: String(meta.by || "auto").slice(0, 10), priority: +meta.priority || 3,
+          momentId: meta.momentId ? String(meta.momentId).slice(0, 64) : null };
         await saveCapture(game, id, clean, full, med instanceof Blob && med.size ? med : null);
         return json({ ok: true, id });
       }
@@ -53,6 +56,37 @@ export default async (req) => {
         return json({ ok: true, id });
       }
       if (m === "DELETE" && b && ID_RE.test(b)) { await deleteItem(game, a, b); return json({ ok: true }); }
+    }
+    // ---- v2 ----
+    if (route === "plan" && game) {
+      if (m === "GET") return json({ plan: (await getPlan(game)) || null });
+      if (m === "PUT") { const body = await req.json(); if (!body || !Array.isArray(body.moments)) return bad("Expected {moments:[...]}");
+        if (body.moments.length > 2000) return bad("Too many moments"); await putJSON(`plan/${game}`, { ...body, lastEditBy: "you" }); return json({ ok: true }); }
+    }
+    if (route === "profile" && game) {   // here "game" is the game TYPE, e.g. roworld
+      if (m === "GET") return json({ profile: (await getProfile(game)) || null });
+      if (m === "PUT") { const body = await req.json(); if (!body || typeof body !== "object") return bad("Expected JSON"); await putJSON(`profile/${game}`, body); return json({ ok: true }); }
+    }
+    if (route === "skim" && game) {
+      if (m === "GET") return json({ skim: (await getSkimIndex(game)) || null });
+      if (m === "POST") {
+        const form = await req.formData();
+        const n = parseInt(form.get("n"), 10), img = form.get("sheet"), idx = form.get("index");
+        if (!(n >= 0 && n < 2000) || !(img instanceof Blob)) return bad("Bad sheet");
+        if (img.size > 5.5e6) return bad("Sheet too large", 413);
+        await putBin(`skim/${game}/s${String(n).padStart(4, "0")}.jpg`, img);
+        if (idx) await putJSON(`skim/${game}/index`, JSON.parse(idx));
+        return json({ ok: true });
+      }
+    }
+    if (route === "skimimg" && game && /^\d{1,4}$/.test(a || "")) {
+      const buf = await getBin(`skim/${game}/s${a.padStart(4, "0")}.jpg`);
+      return buf ? new Response(buf, { headers: { "content-type": "image/jpeg", "cache-control": "private, max-age=3600" } }) : bad("Not found", 404);
+    }
+    if (route === "crops" && game && a && ID_RE.test(a) && m === "POST") {
+      const form = await req.formData(); let n = 0;
+      for (const [k, v] of form.entries()) { if (/^[A-Za-z0-9_-]{1,40}$/.test(k) && v instanceof Blob && v.size < 2e6) { await putBin(`cap/${game}/${a}/crop-${k}.jpg`, v); n++; } }
+      return json({ ok: true, saved: n });
     }
     return bad("Unknown route", 404);
   } catch (e) {

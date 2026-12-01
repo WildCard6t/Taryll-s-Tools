@@ -86,3 +86,24 @@ export async function listItems(game, kind) {
 export async function saveItem(game, kind, id, data) { await store().setJSON(`items/${game}/${kind}/${id}`, data); }
 export async function getItem(game, kind, id) { return store().get(`items/${game}/${kind}/${id}`, { type: "json" }); }
 export async function deleteItem(game, kind, id) { await store().delete(`items/${game}/${kind}/${id}`); }
+
+// ---- v2: plan, game profile, skim, crops ----
+export const getJSON = (key) => store().get(key, { type: "json" });
+export const putJSON = (key, v) => store().setJSON(key, { ...v, savedAt: new Date().toISOString() });
+export const getPlan = (game) => getJSON(`plan/${game}`);
+export const getProfile = (type) => getJSON(`profile/${type}`);
+export const getSkimIndex = (game) => getJSON(`skim/${game}/index`);
+export async function putBin(key, blob) { await store().set(key, blob); }
+export async function getBin(key) { return store().get(key, { type: "arrayBuffer" }); }
+export async function listKeys(prefix) { return (await store().list({ prefix })).blobs.map((b) => b.key); }
+
+// Merge a plan written by Claude with the current one: moments Terrell locked survive.
+export async function savePlanMerged(game, incoming, by) {
+  const cur = (await getPlan(game)) || { moments: [] };
+  const locked = (cur.moments || []).filter((m) => m.locked);
+  const ids = new Set((incoming.moments || []).map((m) => m.id));
+  const moments = [...(incoming.moments || []), ...locked.filter((m) => !ids.has(m.id))].sort((a, b) => a.t - b.t);
+  const plan = { ...cur, ...incoming, moments, lastEditBy: by };
+  await putJSON(`plan/${game}`, plan);
+  return plan;
+}

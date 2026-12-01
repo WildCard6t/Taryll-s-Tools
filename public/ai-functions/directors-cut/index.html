@@ -55,7 +55,7 @@ button{cursor:pointer}
 .seg button[aria-pressed="true"]{background:var(--panel2);color:var(--fg);box-shadow:inset 0 -2px 0 var(--you)}
 .seg button[data-mode="hood"][aria-pressed="true"]{box-shadow:inset 0 -2px 0 var(--claude)}
 .tlwrap{background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:8px}
-#tl{width:100%;height:150px;display:block;cursor:pointer;touch-action:none}
+#tl{width:100%;height:170px;display:block;cursor:pointer;touch-action:none}
 .tlbar{display:flex;gap:12px;align-items:center;font-size:12px;color:var(--dim);margin-top:6px;flex-wrap:wrap}
 .tlbar input[type=range]{width:140px}
 .legend{display:flex;gap:10px;flex-wrap:wrap}
@@ -89,6 +89,20 @@ input[type=text],input[type=number],select{background:var(--panel2);border:1px s
 .note small{color:var(--dim);font-family:var(--f-mono)}
 .note button{background:none;border:0;color:var(--dim);padding:2px 4px}
 .empty{color:var(--dim);font-size:14px}
+.moms{display:grid;gap:6px}
+.mom{display:grid;grid-template-columns:auto auto minmax(0,1fr) auto;gap:6px 8px;align-items:center;padding:7px 8px;border:1px solid var(--line);border-radius:5px;background:var(--panel2);font-size:13.5px}
+.mom.sel{border-color:var(--fg)}
+.mom .sw{width:12px;height:12px;border-radius:3px}
+.mom .sw.you{border-radius:50%;background:none!important;border:2.5px solid}
+.mom .tb{font:600 12px/1 var(--f-mono);background:none;border:0;color:var(--fg);padding:2px}
+.mom .ctl{grid-column:1/-1;display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+.mom .ctl select,.mom .ctl input[type=text]{font-size:12.5px;padding:3px 5px}
+.mom .ctl input[type=text]{flex:1 1 140px}
+.mom .who{font:600 10.5px/1 var(--f-mono);color:var(--dim);text-transform:uppercase}
+.mom button.x{background:none;border:0;color:var(--dim)}
+.cats{display:flex;flex-wrap:wrap;gap:4px 10px;font-size:12px;color:var(--dim)}
+.cats i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:4px;vertical-align:-1px}
+.claudenote{border-left:3px solid var(--claude);padding:6px 10px;background:var(--panel2);border-radius:4px;font-size:14px;white-space:pre-wrap}
 .pop{position:absolute;z-index:5;background:var(--panel);border:1px solid var(--you);border-radius:6px;padding:10px;display:grid;gap:8px;width:min(300px,90%)}
 .toast{position:fixed;left:50%;bottom:calc(20px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);background:var(--panel2);border:1px solid var(--line);padding:9px 14px;border-radius:6px;font-size:14px;z-index:20;max-width:90vw}
 .warn{color:var(--p2);font-size:13px}
@@ -101,7 +115,7 @@ input[type=text],input[type=number],select{background:var(--panel2);border:1px s
   <a class="back" href="/#ai-functions">← throw.tools / AI functions</a>
   <h1>Director's <span>Cut</span></h1>
   <span class="chip">folder <b id="gidChip">—</b></span>
-  <span class="chip">protocol <b>v1</b></span>
+  <span class="chip">protocol <b>v2</b></span>
   <span id="status">No video loaded</span>
   <form class="keybox" id="keybox" hidden><input type="password" id="keyIn" placeholder="Site key" autocomplete="current-password"><button class="btn primary" type="submit">Unlock</button></form>
 </div>
@@ -141,12 +155,8 @@ input[type=text],input[type=number],select{background:var(--panel2);border:1px s
       <canvas id="tl" aria-label="Timeline. Click or drag to jump."></canvas>
       <div class="tlbar">
         <label>Zoom <input type="range" id="zoom" min="1" max="30" value="1" step="0.5"></label>
-        <div class="legend">
-          <span><i style="background:var(--claude)"></i>screenshot</span>
-          <span><i style="background:var(--p1)"></i>P1</span><span><i style="background:var(--p2)"></i>P2</span>
-          <span><i style="background:var(--p3)"></i>P3</span><span><i style="background:var(--p4)"></i>P4</span>
-          <span><i style="background:var(--you)"></i>your notes / requests</span>
-        </div>
+        <div class="legend" id="legend"></div>
+        <span style="flex-basis:100%">Colour = why · <b>thin line</b> automatic · <b>bar</b> Claude · <b>ring</b> you · taller = higher priority · arcs link a decision to its outcome · hatching = blind spot. Drag your moments on the Moments row to move them.</span>
         <span style="margin-left:auto">Space play · ←/→ 1 s · ,/. frame · S capture · N note</span>
       </div>
     </div>
@@ -154,18 +164,40 @@ input[type=text],input[type=number],select{background:var(--panel2);border:1px s
 
   <aside class="rack">
     <div class="tabs" role="tablist">
-      <button role="tab" aria-selected="true" data-tab="cap">Capture</button>
+      <button role="tab" aria-selected="true" data-tab="plan">Plan</button>
+      <button role="tab" aria-selected="false" data-tab="cap">Baseline</button>
       <button role="tab" aria-selected="false" data-tab="chat">Chat</button>
       <button role="tab" aria-selected="false" data-tab="notes">Notes</button>
       <button role="tab" aria-selected="false" data-tab="out">Export</button>
     </div>
 
-    <div class="pane" data-pane="cap">
-      <h3>Capture protocol v1</h3>
+    <div class="pane" data-pane="plan">
+      <h3>1 · Brief</h3>
+      <textarea id="brief" placeholder="Your goal and what Claude should report. e.g. Do I click too early? Report troops, max and +/s at every click."></textarea>
+      <div class="row"><label class="row" style="gap:6px">Game type <input type="text" id="gtype" value="roworld" size="12"></label><button class="btn" id="saveBrief">Save brief</button></div>
+      <h3>2 · Skim</h3>
+      <div class="empty">One small frame per second, packed into contact sheets so Claude can see the whole game cheaply.</div>
+      <div class="row"><button class="btn cyan" id="runSkim" disabled>Run skim</button><span class="empty" id="skimMsg"></span></div>
+      <div class="progress"><div id="skimBar"></div></div>
+      <h3>3 · Moments <span id="planStatus"></span></h3>
+      <div class="empty" id="planHint">Then ask Claude: <i>"plan G02 in Director's Cut"</i>. It identifies the game, reads the skim and your brief, and places the significant moments here. You can add, move, lock or delete any of them.</div>
+      <div id="claudeNote"></div>
+      <div class="row"><select id="newCat" aria-label="Category for a new moment"></select><button class="btn" id="addMoment" disabled>Add moment at playhead</button></div>
+      <div class="moms" id="momList"></div>
+      <h3>4 · Collect</h3>
+      <div class="empty">Approving takes a full-quality screenshot at every moment, plus close-ups of the game's key screen regions.</div>
+      <div class="row"><button class="btn primary" id="approve" disabled>Approve &amp; collect</button><button class="btn" id="stopCol" hidden>Stop</button></div>
+      <div class="progress"><div id="colBar"></div></div>
+      <div class="empty" id="colMsg"></div>
+    </div>
+
+    <div class="pane" data-pane="cap" hidden>
+      <h3>Baseline protocol v2</h3>
       <div class="proto">
         <b>Sweep</b> one shot every <b>10 s</b>, plus the first and last frame<br>
         <b>Change</b> checks every <b>2 s</b> and takes a shot when the screen changes by <b>≥ 14</b> (0–255 scale), at least <b>3 s</b> apart<br>
         <b>Requests</b> adds the windows you or Claude asked for in Chat<br>
+        <b>Moments</b> are captured from the Plan tab, after you approve them<br>
         <b>Format</b> JPEG at 90%, full resolution (up to 2560 px wide)<br>
         Each shot is tagged with its time, why it was taken and the protocol version. A rerun skips times already captured.
       </div>
@@ -215,11 +247,18 @@ input[type=text],input[type=number],select{background:var(--panel2);border:1px s
 (() => {
 "use strict";
 const $ = s => document.querySelector(s);
-const PROTO = { v: "v1", sweep: 10, step: 2, diff: 14, gap: 3, q: 0.9, maxW: 2560 };
+const PROTO = { v: "v2", sweep: 10, step: 2, diff: 14, gap: 3, q: 0.9, maxW: 2560 };
 const COL = { claude:"#40d6ff", you:"#ffba30", ink:"#0e1016", white:"#f5f7fa", good:"#5ae678",
   p:{1:"#ff4848",2:"#ff9628",3:"#f0dc50",4:"#c8cdd7"}, kind:{good:"#5ae678",missed:"#ff4848",warn:"#ff9628"} };
 
-const st = { gid:null, dur:0, mode:"coach", ann:null, caps:[], notes:[], reqs:[], placing:false, zoom:1,
+const CAT = {
+  sweep:{c:"#8b97a4",a:.3,label:"Baseline sweep"}, change:{c:"#9be8ff",a:.65,label:"Screen change"},
+  decision:{c:"#ffba30",a:1,label:"Decision"}, outcome:{c:"#5ae678",a:1,label:"Outcome"}, threat:{c:"#ff4848",a:1,label:"Threat"},
+  opportunity:{c:"#b07cff",a:1,label:"Opportunity"}, check:{c:"#4f8dff",a:1,label:"Gauge check"},
+  request:{c:"#f5f7fa",a:.9,label:"Your request"}, manual:{c:"#f5f7fa",a:.9,label:"Manual"} };
+const MOMENT_CATS=["decision","outcome","threat","opportunity","check"];
+const catOf = cp => cp.category || ((cp.reasons||[]).includes("request")?"request":(cp.reasons||[]).includes("manual")?"manual":(cp.reasons||[]).includes("change")?"change":"sweep");
+const st = { plan:null, profile:null, skim:null, sel:null, collecting:false, gid:null, dur:0, mode:"coach", ann:null, caps:[], notes:[], reqs:[], placing:false, zoom:1,
   capturing:false, stopCap:false, recording:false };
 
 
@@ -229,6 +268,11 @@ const parseT = s => { s=String(s||"").trim(); if(!s) return null; const p=s.spli
 const el = (tag, cls, txt) => { const e=document.createElement(tag); if(cls) e.className=cls; if(txt!=null) e.textContent=txt; return e; };
 let toastT; function toast(msg){ let t=$(".toast"); if(!t){t=el("div","toast");document.body.appendChild(t);} t.textContent=msg; t.hidden=false; clearTimeout(toastT); toastT=setTimeout(()=>t.hidden=true,3200); }
 const setStatus = s => $("#status").textContent = s;
+
+// ---------- legend ----------
+{ const lg=$("#legend"), ns=$("#newCat");
+  for(const [k,v] of Object.entries(CAT)){ if(k==="manual") continue; const sp=el("span"); const i=el("i"); i.style.background=v.c; i.style.opacity=v.a; sp.append(i,v.label); lg.append(sp); }
+  for(const k of MOMENT_CATS){ const o=el("option",null,CAT[k].label); o.value=k; ns.append(o); } }
 
 // ---------- server (throw.tools API) ----------
 let KEY=""; try{ KEY=localStorage.getItem("tt_key")||""; }catch{}
@@ -269,7 +313,7 @@ function loadFile(f){
     st.dur = vid.duration;
     $("#drop").hidden = true; screen.hidden = false; $("#transport").hidden = false; $("#tlwrap").hidden = false;
     $("#recTo").placeholder = fmt(st.dur);
-    $("#runCap").disabled = false; $("#recBtn").disabled = false;
+    $("#runCap").disabled = false; $("#recBtn").disabled = false; $("#runSkim").disabled=false; $("#addMoment").disabled=false; $("#approve").disabled=false;
     $("#capMsg").textContent = `${fmt(st.dur)} long, ${vid.videoWidth}×${vid.videoHeight}. Ready to capture.`;
     setStatus(f.name); sizeScreen(); load(); draw();
   };
@@ -288,7 +332,7 @@ function sizeScreen(){
   screen.style.width = w+"px"; screen.style.height = (w/ar)+"px";
   const dpr = Math.min(2, window.devicePixelRatio||1);
   ov.width = Math.round(w*dpr); ov.height = Math.round(w/ar*dpr);
-  const tl=$("#tl"); tl.width = Math.round(tl.clientWidth*dpr); tl.height = Math.round(150*dpr);
+  const tl=$("#tl"); tl.width = Math.round(tl.clientWidth*dpr); tl.height = Math.round(170*dpr);
 }
 window.addEventListener("resize", () => { sizeScreen(); draw(); });
 
@@ -297,12 +341,17 @@ async function load(){
   if(!st.gid||!online) return;
   const g=encodeURIComponent(st.gid);
   try{
-    const [a,c,n,r]=await Promise.all([api(`annotations/${g}`),api(`captures/${g}`),api(`items/${g}/notes`),api(`items/${g}/requests`)]);
-    st.ann=a.annotations; st.caps=c.captures; st.notes=n.items; st.reqs=r.items;
-    renderAnnInfo(); renderThumbs(); renderNotes(); renderMsgs(); draw();
+    const [a,c,n,r,pl,sk]=await Promise.all([api(`annotations/${g}`),api(`captures/${g}`),api(`items/${g}/notes`),api(`items/${g}/requests`),api(`plan/${g}`),api(`skim/${g}`)]);
+    st.ann=a.annotations; st.caps=c.captures; st.notes=n.items; st.reqs=r.items; st.skim=sk.skim;
+    if(!planDirty) st.plan=pl.plan||{moments:[],status:"draft"};
+    const gt=st.plan.gameType||$("#gtype").value.trim();
+    if(document.activeElement!==$("#gtype")) $("#gtype").value=gt;
+    if(document.activeElement!==$("#brief")) $("#brief").value=st.plan.brief||"";
+    if(gt && /^[A-Za-z0-9_-]+$/.test(gt)){ try{ st.profile=(await api(`profile/${encodeURIComponent(gt)}`)).profile; }catch{} }
+    renderAnnInfo(); renderThumbs(); renderNotes(); renderMsgs(); renderPlan(); draw();
   }catch(e){ if(e.code!=="unauthorized") toast("Couldn't load saved data: "+e.message); }
 }
-setInterval(()=>{ if(document.visibilityState==="visible" && !st.capturing && !st.recording) load(); },20000);
+setInterval(()=>{ if(document.visibilityState==="visible" && !st.capturing && !st.recording && !st.collecting && !st.skimming && !tlDrag) load(); },20000);
 
 // ---------- transport ----------
 $("#play").onclick = () => vid.paused ? vid.play() : vid.pause();
@@ -425,6 +474,9 @@ function drawHood(c,W,H,t,s){
   let near=99; for(const x of samples) near=Math.min(near,Math.abs(t-x));
   const seen=near<.5;
   if(near<.12){ c.strokeStyle=rgba(COL.claude,.9*(1-near/.12)); c.lineWidth=6*s; c.strokeRect(3,3,W-6,H-6); }
+  for(const r of st.profile?.regions||[]){ if(!Array.isArray(r.box)) continue; const [bx,by,bw,bh]=r.box;
+    c.save(); c.globalAlpha=.55; c.strokeStyle=COL.claude; c.lineWidth=1.5; c.setLineDash([5,4]); c.strokeRect(bx*W,by*H,bw*W,bh*H); c.restore();
+    c.fillStyle=rgba(COL.claude,.8); c.font=`600 ${Math.round(10*s)}px Barlow`; c.textAlign="left"; c.textBaseline="bottom"; c.fillText(r.label||r.id,bx*W+2,by*H-2); }
   for(const n of allNotes()){
     if(n.show==="coach"||n.kind==="plan"||n.src==="you") continue;
     const a=fade(t,n.t0,n.t1)*.85; if(a<=0) continue;
@@ -469,35 +521,63 @@ function draw(){
   drawTimeline(t);
 }
 function view(){ const span=st.dur/st.zoom; let a=(vid.currentTime||0)-span/2; a=Math.max(0,Math.min(st.dur-span,a)); return [a,span]; }
+const ROWS=["Moments","Captured","Claude","You","Conclusions"];
+function tlGeom(){ const tl=$("#tl"), W=tl.width, H=tl.height, d=W/(tl.clientWidth||1); const rh=(H-22*d)/ROWS.length; return {tl,W,H,d,rh,y0:i=>18*d+i*rh+3*d,hh:rh-6*d}; }
+function glyph(c,x,yb,hh,d,cat,by,prio,selected){
+  const v=CAT[cat]||CAT.sweep, h=hh*({1:1,2:.78,3:.56,4:.36}[prio||3]);
+  c.globalAlpha=v.a;
+  if(by==="you"){ const r=Math.max(3*d,h/2.6); c.strokeStyle=v.c; c.lineWidth=2.2*d; c.beginPath(); c.arc(x,yb-h/2,r,0,7); c.stroke(); }
+  else if(by==="claude"){ c.fillStyle=v.c; c.fillRect(x-2*d,yb-h,4*d,h); }
+  else { c.fillStyle=v.c; c.fillRect(x-.6*d,yb-h,1.2*d,h); }
+  c.globalAlpha=1;
+  if(selected){ c.strokeStyle="#fff"; c.lineWidth=1.5*d; c.strokeRect(x-6*d,yb-hh-1*d,12*d,hh+2*d); }
+}
 function drawTimeline(t){
-  const tl=$("#tl"), c=tl.getContext("2d"), W=tl.width, H=tl.height, d=W/tl.clientWidth||1;
+  const {tl,W,H,d,rh,y0,hh}=tlGeom(), c=tl.getContext("2d");
   c.clearRect(0,0,W,H); if(!st.dur) return;
   const [a,span]=view(), X=tt=>(tt-a)/span*W;
-  const rows=[["Screenshots",0],["Claude",1],["Your notes",2],["Requests",3],["Conclusions",4]], rh=(H-22*d)/rows.length;
   c.font=`600 ${11*d}px Barlow`; c.textBaseline="middle";
-  rows.forEach(([n,i])=>{ c.fillStyle=i%2?"#171d24":"#131820"; c.fillRect(0,18*d+i*rh,W,rh); c.fillStyle="#6c7887"; c.fillText(n,4*d,18*d+i*rh+rh/2); });
-  // ruler
+  ROWS.forEach((n,i)=>{ c.fillStyle=i%2?"#171d24":"#131820"; c.fillRect(0,18*d+i*rh,W,rh); c.fillStyle="#6c7887"; c.fillText(n,4*d,18*d+i*rh+rh/2); });
   const stepOpts=[1,2,5,10,15,30,60,120,300]; const step=stepOpts.find(x=>span/x<=12)||600;
   c.fillStyle="#8b97a4"; c.font=`500 ${10.5*d}px JetBrains Mono, monospace`;
   for(let k=Math.ceil(a/step)*step;k<=a+span;k+=step){ const x=X(k); c.fillRect(x,12*d,1,6*d); c.fillText(fmt(k).replace(/\.0$/,""),x+3*d,8*d); }
-  const y0=i=>18*d+i*rh+3*d, hh=rh-6*d;
-  // captures
-  for(const cp of st.caps){ const x=X(cp.t); c.fillStyle=(cp.reasons||[]).includes("request")?COL.you:(cp.reasons||[]).includes("change")?"#9be8ff":COL.claude; c.fillRect(x-1*d,y0(0),2*d,hh); }
-  for(const sm of st.ann?.samples||[]){ const x=X(sm); c.fillStyle="rgba(64,214,255,.35)"; c.fillRect(x-.5*d,y0(0)+hh*.5,1*d,hh*.5); }
-  // claude notes by priority (stacked in lane 1)
-  for(const n of st.ann?.notes||[]){ if(n.kind==="plan"){ c.fillStyle="rgba(255,186,48,.25)"; c.fillRect(X(n.t0),y0(1),Math.max(2,X(n.t1)-X(n.t0)),hh); continue; }
-    const p=n.priority||2; c.fillStyle=COL.kind[n.kind]||COL.p[p]; const yy=y0(1)+(p-1)*hh/4; c.fillRect(X(n.t0),yy,Math.max(3*d,X(n.t1)-X(n.t0)),hh/4-1); }
-  for(const n of st.notes){ c.fillStyle=COL.you; c.fillRect(X(n.t0),y0(2)+hh*.2,Math.max(3*d,X(n.t1)-X(n.t0)),hh*.6); }
-  for(const r of st.reqs){ c.fillStyle="rgba(255,186,48,.9)"; c.beginPath(); c.arc(X(r.t||0),y0(3)+hh/2,4*d,0,7); c.fill();
-    for(const ru of r.rules||[]){ c.fillStyle="rgba(255,186,48,.3)"; c.fillRect(X(ru.from),y0(3)+hh*.25,Math.max(2,X(ru.to)-X(ru.from)),hh*.5); } }
+  const plan=st.plan||{moments:[]};
+  // blind spots: hatching over Moments + Captured rows
+  for(const b of plan.blind||[]){ const x0=X(b.from), x1=X(b.to); c.save(); c.beginPath(); c.rect(x0,y0(0)-3*d,x1-x0,2*rh); c.clip();
+    c.strokeStyle="rgba(255,72,72,.35)"; c.lineWidth=1*d; for(let x=x0-2*rh;x<x1;x+=7*d){ c.beginPath(); c.moveTo(x,y0(0)+2*rh); c.lineTo(x+2*rh,y0(0)-3*d); c.stroke(); } c.restore(); }
+  // request windows (yours) in the Moments row
+  for(const r of st.reqs) for(const ru of r.rules||[]){ c.fillStyle="rgba(245,247,250,.12)"; c.fillRect(X(ru.from),y0(0),Math.max(2,X(ru.to)-X(ru.from)),hh); }
+  // decision -> outcome arcs
+  const byId=Object.fromEntries((plan.moments||[]).map(m=>[m.id,m]));
+  for(const m of plan.moments||[]){ const q=m.pair&&byId[m.pair]; if(!q) continue; const xa=X(m.t), xb=X(q.t), yb=y0(0)+hh;
+    c.strokeStyle="rgba(255,186,48,.75)"; c.lineWidth=1.5*d; c.beginPath(); c.moveTo(xa,yb-hh*.5); c.quadraticCurveTo((xa+xb)/2,y0(0)-2*d,xb,yb-hh*.5); c.stroke(); }
+  for(const m of plan.moments||[]){ glyph(c,X(m.t),y0(0)+hh,hh,d,m.category,m.by,m.priority,st.sel===m.id);
+    if(m.locked){ c.fillStyle="#f5f7fa"; c.fillRect(X(m.t)-2*d,y0(0)-1*d,4*d,3*d); } }
+  // captured
+  for(const cp of st.caps) glyph(c,X(cp.t),y0(1)+hh,hh,d,catOf(cp),cp.by||(catOf(cp)==="request"||catOf(cp)==="manual"?"you":"auto"),cp.priority||(catOf(cp)==="sweep"?4:3),false);
+  for(const sm of st.ann?.samples||[]){ const x=X(sm); c.fillStyle="rgba(64,214,255,.35)"; c.fillRect(x-.5*d,y0(1),1*d,hh*.3); }
+  // Claude's overlay notes
+  for(const n of st.ann?.notes||[]){ if(n.kind==="plan"){ c.fillStyle="rgba(255,186,48,.25)"; c.fillRect(X(n.t0),y0(2),Math.max(2,X(n.t1)-X(n.t0)),hh); continue; }
+    const p=n.priority||2; c.fillStyle=COL.kind[n.kind]||COL.p[p]; const yy=y0(2)+(p-1)*hh/4; c.fillRect(X(n.t0),yy,Math.max(3*d,X(n.t1)-X(n.t0)),hh/4-1); }
+  // you: notes + requests
+  for(const n of st.notes){ c.fillStyle=COL.you; c.fillRect(X(n.t0),y0(3)+hh*.25,Math.max(3*d,X(n.t1)-X(n.t0)),hh*.5); }
+  for(const r of st.reqs){ c.strokeStyle="#f5f7fa"; c.lineWidth=2*d; c.beginPath(); c.arc(X(r.t||0),y0(3)+hh/2,4*d,0,7); c.stroke(); }
   for(const cc of st.ann?.conclusions||[]){ c.fillStyle=COL.white; c.fillRect(X(cc.t),y0(4),Math.max(3*d,X(cc.t+(cc.dur??6))-X(cc.t)),hh*.6); }
   const px=X(t); c.fillStyle="#fff"; c.fillRect(px-1*d,0,2*d,H);
 }
-let dragging=false;
-const tlSeek = e => { const tl=$("#tl"), r=tl.getBoundingClientRect(); const [a,span]=view(); vid.currentTime=Math.max(0,Math.min(st.dur,a+(e.clientX-r.left)/r.width*span)); draw(); };
-$("#tl").addEventListener("pointerdown", e=>{ if(!st.dur) return; dragging=true; $("#tl").setPointerCapture(e.pointerId); tlSeek(e); });
-$("#tl").addEventListener("pointermove", e=>{ if(dragging) tlSeek(e); });
-$("#tl").addEventListener("pointerup", ()=>dragging=false);
+let dragging=false, tlDrag=null;
+const tlTime = e => { const r=$("#tl").getBoundingClientRect(); const [a,span]=view(); return Math.max(0,Math.min(st.dur,a+(e.clientX-r.left)/r.width*span)); };
+const tlSeek = e => { vid.currentTime=tlTime(e); draw(); };
+$("#tl").addEventListener("pointerdown", e=>{
+  if(!st.dur) return; $("#tl").setPointerCapture(e.pointerId);
+  const r=$("#tl").getBoundingClientRect(), {rh,d}=tlGeom(), row=Math.floor(((e.clientY-r.top)*d-18*d)/rh);
+  if(row===0 && st.plan){ const [a,span]=view(); const pxPerS=r.width/span;
+    let best=null, bd=8; for(const m of st.plan.moments||[]){ const dx=Math.abs((m.t-a)*pxPerS-(e.clientX-r.left)); if(dx<bd){ bd=dx; best=m; } }
+    if(best){ st.sel=best.id; renderPlan(); vid.currentTime=best.t; if(!best.locked||best.by==="you") tlDrag={m:best,moved:false}; draw(); return; } }
+  dragging=true; tlSeek(e);
+});
+$("#tl").addEventListener("pointermove", e=>{ if(tlDrag){ tlDrag.m.t=+tlTime(e).toFixed(2); tlDrag.moved=true; vid.currentTime=tlDrag.m.t; draw(); } else if(dragging) tlSeek(e); });
+$("#tl").addEventListener("pointerup", ()=>{ if(tlDrag?.moved){ tlDrag.m.edited="you"; st.plan.moments.sort((a,b)=>a.t-b.t); savePlanDoc(); renderPlan(); } tlDrag=null; dragging=false; });
 $("#zoom").oninput = e => { st.zoom=+e.target.value; draw(); };
 
 // ---------- capture ----------
@@ -520,7 +600,7 @@ async function grabMed(v){
 }
 async function storeCapture(t, reasons, extra={}, v=probe){
   if(!online){ showKey(true); return false; }
-  const id=capId(t);
+  const id=extra.id||capId(t);
   if(st.caps.some(c=>c.id===id)) return false;
   const {blob,w,h}=await grabBlob(v); const med=await grabMed(v);
   const meta={id, t:+t.toFixed(3), clock:fmt(t), reasons, protocol:PROTO.v, w, h, source:st.file||"", ...extra};
@@ -535,7 +615,7 @@ async function storeCapture(t, reasons, extra={}, v=probe){
 async function captureNow(){
   if(!st.dur) return;
   vid.pause();
-  try{ const ok=await storeCapture(vid.currentTime,["manual"],{},vid); toast(ok?`Captured ${fmt(vid.currentTime)}`:"Already captured at this time."); renderThumbs(); draw(); }
+  try{ const ok=await storeCapture(vid.currentTime,["manual"],{category:"manual",by:"you",priority:2},vid); toast(ok?`Captured ${fmt(vid.currentTime)}`:"Already captured at this time."); renderThumbs(); draw(); }
   catch(e){ toast("Capture failed: "+(e.message||e.code)); }
 }
 $("#snap").onclick=captureNow;
@@ -565,7 +645,8 @@ async function runProtocol(onlyRules){
       const reasons=why.filter(w=>w!=="scan");
       if(why.includes("scan") && df>=PROTO.diff && t-last>=PROTO.gap) reasons.push("change");
       if(reasons.length){
-        const ok=await storeCapture(t,reasons,{diff:+df.toFixed(1)});
+        const cat=reasons.includes("request")?"request":reasons.includes("change")?"change":"sweep";
+        const ok=await storeCapture(t,reasons,{diff:+df.toFixed(1), category:cat, by:cat==="request"?"you":"auto", priority:cat==="sweep"?4:3});
         if(ok){ saved++; last=t; } else skipped++;
       }
       $("#capBar").style.width=((k+1)/plan.length*100)+"%";
@@ -586,12 +667,124 @@ function renderThumbs(){
   for(const cp of st.caps){
     const b=el("button","thumb"); b.title=`${cp.clock} · ${(cp.reasons||[]).join(", ")}`;
     const img=new Image(); img.alt=""; thumbSrc(cp.id).then(u=>img.src=u).catch(()=>{}); b.appendChild(img);
-    const dot=el("i","r"); dot.style.background=(cp.reasons||[]).includes("request")?COL.you:(cp.reasons||[]).includes("change")?"#9be8ff":COL.claude; b.appendChild(dot);
+    const dot=el("i","r"); dot.style.background=CAT[catOf(cp)]?.c||COL.claude; b.appendChild(dot);
     b.appendChild(el("span",null,cp.clock+" "+(cp.reasons||[]).join("+")));
     b.onclick=()=>{ vid.currentTime=cp.t; vid.pause(); draw(); };
     box.appendChild(b);
   }
 }
+
+// ---------- plan (stage 1 brief, 3 moments, 4 collect) ----------
+let planDirty=false, planTimer=null;
+const deletedMoments=new Set();
+// Merge-save: fetch the server copy first, so moments Claude added meanwhile are kept.
+function savePlanDoc(){
+  if(!st.plan) return; planDirty=true; clearTimeout(planTimer);
+  planTimer=setTimeout(async()=>{
+    const g=encodeURIComponent(st.gid);
+    try{
+      const server=(await api(`plan/${g}`)).plan||{moments:[]};
+      const local=new Map(st.plan.moments.map(m=>[m.id,m]));
+      for(const m of server.moments||[]) if(!local.has(m.id) && !deletedMoments.has(m.id)) local.set(m.id,m);
+      const merged={...server, ...st.plan, claudeNote:server.claudeNote??st.plan.claudeNote, blind:server.blind??st.plan.blind,
+        moments:[...local.values()].sort((a,b)=>a.t-b.t)};
+      await api(`plan/${g}`,{method:"PUT",headers:{"content-type":"application/json"},body:JSON.stringify(merged)});
+      st.plan=merged; renderPlan(); draw();
+    }catch(e){ toast("Couldn't save the plan: "+e.message); }
+    planDirty=false;
+  },600);
+}
+$("#saveBrief").onclick=()=>{ if(!st.gid){ toast("Load a video first."); return; } st.plan=st.plan||{moments:[],status:"draft"};
+  st.plan.brief=$("#brief").value.trim(); const gt=$("#gtype").value.trim(); if(gt && !/^[A-Za-z0-9_-]+$/.test(gt)){ toast("Game type: letters, digits, - and _ only."); return; } st.plan.gameType=gt; savePlanDoc(); toast("Brief saved for Claude."); };
+$("#addMoment").onclick=()=>{ if(!st.gid) return; st.plan=st.plan||{moments:[],status:"draft"};
+  const m={id:"u"+Date.now().toString(36), t:+vid.currentTime.toFixed(2), category:$("#newCat").value, priority:2, reason:"", by:"you", locked:true};
+  st.plan.moments.push(m); st.plan.moments.sort((a,b)=>a.t-b.t); st.sel=m.id; savePlanDoc(); renderPlan(); draw();
+  setTimeout(()=>document.querySelector(`#mr-${m.id}`)?.focus(),50); };
+function renderPlan(){
+  const box=$("#momList"); box.textContent=""; const plan=st.plan||{moments:[]};
+  const ms=plan.moments||[], done=new Set(st.caps.map(c=>c.momentId).filter(Boolean));
+  $("#planStatus").textContent = ms.length ? `(${ms.length} · ${plan.status||"draft"})` : "";
+  const cn=$("#claudeNote"); cn.textContent=""; if(plan.claudeNote){ const dv=el("div","claudenote"); dv.textContent="Claude: "+plan.claudeNote; cn.append(dv); }
+  if(!ms.length){ box.append(el("div","empty","No moments yet.")); return; }
+  for(const m of ms){
+    const row=el("div","mom"+(st.sel===m.id?" sel":""));
+    const sw=el("span","sw"+(m.by==="you"?" you":"")); sw.style.background=CAT[m.category]?.c; sw.style.borderColor=CAT[m.category]?.c;
+    const tb=el("button","tb",fmt(m.t)); tb.onclick=()=>{ st.sel=m.id; vid.currentTime=m.t; vid.pause(); renderPlan(); draw(); };
+    const lab=el("span",null,(CAT[m.category]?.label||m.category)+(done.has(m.id)?" · captured":""));
+    const who=el("span","who",(m.by==="you"?"you":"claude")+(m.locked?" · locked":""));
+    const ctl=el("div","ctl");
+    const cs=el("select"); cs.setAttribute("aria-label","Category"); MOMENT_CATS.forEach(k=>{const o=el("option",null,CAT[k].label);o.value=k;cs.append(o);}); cs.value=m.category;
+    cs.onchange=()=>{ m.category=cs.value; m.edited="you"; savePlanDoc(); renderPlan(); draw(); };
+    const ps=el("select"); ps.setAttribute("aria-label","Priority"); [1,2,3,4].forEach(k=>{const o=el("option",null,"P"+k);o.value=k;ps.append(o);}); ps.value=m.priority||3;
+    ps.onchange=()=>{ m.priority=+ps.value; m.edited="you"; savePlanDoc(); draw(); };
+    const rs=el("input"); rs.type="text"; rs.id="mr-"+m.id; rs.value=m.reason||""; rs.placeholder="why this moment matters"; rs.onchange=()=>{ m.reason=rs.value; m.edited="you"; savePlanDoc(); };
+    const lk=el("button","btn",m.locked?"Unlock":"Lock"); lk.style.padding="3px 8px"; lk.onclick=()=>{ m.locked=!m.locked; savePlanDoc(); renderPlan(); draw(); };
+    const del=el("button","x","✕"); del.setAttribute("aria-label","Delete moment"); del.onclick=()=>{ deletedMoments.add(m.id); st.plan.moments=st.plan.moments.filter(x=>x!==m); savePlanDoc(); renderPlan(); draw(); };
+    ctl.append(cs,ps,rs,lk);
+    row.append(sw,tb,lab,who,ctl); row.lastChild.after(del); box.append(row);
+  }
+}
+async function postCrops(id){
+  const regs=st.profile?.regions||[]; if(!regs.length) return 0;
+  const fd=new FormData(); let n=0;
+  for(const r of regs){ if(!Array.isArray(r.box)||!/^[A-Za-z0-9_-]{1,40}$/.test(r.id||"")) continue;
+    const [bx,by,bw,bh]=r.box, W=probe.videoWidth, H=probe.videoHeight, sx=Math.max(0,bx*W), sy=Math.max(0,by*H), sw=Math.min(W-sx,bw*W), sh=Math.min(H-sy,bh*H);
+    if(sw<4||sh<4) continue; const sc=Math.min(2,900/sw);
+    const cv=document.createElement("canvas"); cv.width=Math.round(sw*sc); cv.height=Math.round(sh*sc); cv.getContext("2d").drawImage(probe,sx,sy,sw,sh,0,0,cv.width,cv.height);
+    fd.set(r.id, await new Promise(res=>cv.toBlob(res,"image/jpeg",0.92)), r.id+".jpg"); n++; }
+  if(n) await api(`crops/${encodeURIComponent(st.gid)}/${id}`,{method:"POST",body:fd});
+  return n;
+}
+$("#approve").onclick=async()=>{
+  if(!online){ showKey(true); return; } if(st.collecting) return;
+  const ms=(st.plan?.moments||[]); if(!ms.length){ toast("No moments to collect yet."); return; }
+  st.collecting=true; st.stopCol=false; $("#approve").disabled=true; $("#stopCol").hidden=false;
+  st.plan.status="approved"; savePlanDoc();
+  let saved=0, crops=0;
+  try{
+    for(let k=0;k<ms.length;k++){
+      if(st.stopCol) break; const m=ms[k];
+      await seek(probe,m.t);
+      const cid=("m-"+m.id).slice(0,64);
+      const ok=await storeCapture(m.t,[m.category],{id:cid,category:m.category,by:m.by||"claude",priority:m.priority||3,momentId:m.id});
+      if(ok){ saved++; crops+=await postCrops(cid); }
+      $("#colBar").style.width=((k+1)/ms.length*100)+"%"; $("#colMsg").textContent=`${k+1}/${ms.length} moments · ${saved} new screenshots · ${crops} close-ups`;
+    }
+    if(!st.stopCol){ st.plan.status="collected"; savePlanDoc(); }
+    $("#colMsg").textContent=`${st.stopCol?"Stopped":"Done"}. ${saved} new screenshots, ${crops} close-ups${st.profile?.regions?.length?"":" (no game profile yet, so no close-ups)"}. Tell Claude it's ready to read.`;
+  }catch(e){ $("#colMsg").textContent="Stopped by an error: "+(e.message||e.code)+". Press again to continue."; }
+  st.collecting=false; $("#approve").disabled=false; $("#stopCol").hidden=true; renderPlan(); renderThumbs(); draw();
+};
+$("#stopCol").onclick=()=>st.stopCol=true;
+
+// ---------- skim (stage 0): 1 frame/s, 30 per contact sheet ----------
+$("#runSkim").onclick=async()=>{
+  if(!online){ showKey(true); return; } if(st.skimming) return;
+  st.skimming=true; $("#runSkim").disabled=true;
+  const per=30, cols=6, rows=5, cw=320, ch=180, n=Math.ceil(st.dur), sheets=Math.ceil(n/per);
+  const sheet=document.createElement("canvas"); sheet.width=cols*cw; sheet.height=rows*ch; const sc=sheet.getContext("2d");
+  const idx={fps:1, perSheet:per, cols, rows, cell:[cw,ch], sheets, duration:+st.dur.toFixed(2), times:[], diffs:[]};
+  let prev=null;
+  try{
+    for(let s2=0;s2<sheets;s2++){
+      sc.fillStyle="#000"; sc.fillRect(0,0,sheet.width,sheet.height);
+      for(let k=0;k<per;k++){
+        const t=s2*per+k; if(t>=st.dur) break;
+        await seek(probe,t); const g=grayThumb(probe), df=prev?diffOf(prev,g):0; prev=g;
+        const x=(k%cols)*cw, y=Math.floor(k/cols)*ch; sc.drawImage(probe,x,y,cw,ch);
+        sc.fillStyle="rgba(0,0,0,.75)"; sc.fillRect(x,y,92,20); sc.fillStyle=df>=PROTO.diff?"#9be8ff":"#fff"; sc.font="600 14px JetBrains Mono, monospace"; sc.textBaseline="top"; sc.fillText(fmt(t).replace(/\.0$/,"")+(df>=PROTO.diff?" Δ":""),x+5,y+3);
+        sc.strokeStyle="#000"; sc.strokeRect(x+.5,y+.5,cw-1,ch-1);
+        idx.times.push(t); idx.diffs.push(+df.toFixed(1));
+        $("#skimBar").style.width=(t/n*100)+"%"; $("#skimMsg").textContent=`${fmt(t)} · sheet ${s2+1}/${sheets}`;
+      }
+      const blob=await new Promise(r=>sheet.toBlob(r,"image/jpeg",0.8));
+      const fd=new FormData(); fd.set("n",String(s2)); fd.set("sheet",blob,`s${s2}.jpg`); fd.set("index",JSON.stringify(idx));
+      await api(`skim/${encodeURIComponent(st.gid)}`,{method:"POST",body:fd});
+    }
+    $("#skimBar").style.width="100%"; $("#skimMsg").textContent=`Done: ${sheets} contact sheets. Next, save your brief and ask Claude to plan.`;
+  }catch(e){ $("#skimMsg").textContent="Skim stopped: "+(e.message||e.code); }
+  st.skimming=false; $("#runSkim").disabled=false;
+};
 
 // ---------- notes ----------
 function startPlacing(){ if(!st.dur) return; vid.pause(); st.placing=true; screen.classList.add("placing"); toast("Click the spot on the video for your note."); }
