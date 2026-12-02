@@ -111,6 +111,11 @@ input[type=text],input[type=number],select{background:var(--panel2);border:1px s
 .pop{position:absolute;z-index:5;background:var(--panel);border:1px solid var(--you);border-radius:6px;padding:10px;display:grid;gap:8px;width:min(300px,90%)}
 .toast{position:fixed;left:50%;bottom:calc(20px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);background:var(--panel2);border:1px solid var(--line);padding:9px 14px;border-radius:6px;font-size:14px;z-index:20;max-width:90vw}
 .warn{color:var(--p2);font-size:13px}
+.proto input.pv{width:44px;font:600 12.5px/1.2 var(--f-mono);color:var(--fg);background:var(--panel);border:1px solid var(--line);border-radius:4px;padding:1px 4px;text-align:center;cursor:ns-resize}
+.proto input.pv.wide{width:56px}
+.proto input.pv:focus{cursor:text;border-color:var(--claude)}
+.proto input.pv.changed{border-color:var(--you);color:var(--you)}
+.proto .pvhint{display:block;margin-top:6px;color:var(--dim)}
 body.dragging::after{content:"Drop the video to open it";position:fixed;inset:10px;border:3px dashed var(--you);border-radius:12px;background:rgba(13,16,20,.82);display:grid;place-items:center;font:700 28px/1 var(--f-head);color:var(--you);text-transform:uppercase;z-index:50;pointer-events:none}
 #recOut video{width:100%;border-radius:5px;border:1px solid var(--line)}
 @media (prefers-reduced-motion:reduce){.progress div{transition:none}}
@@ -122,7 +127,7 @@ body.dragging::after{content:"Drop the video to open it";position:fixed;inset:10
   <h1>Director's <span>Cut</span></h1>
   <span class="chip">folder <b id="gidChip">—</b></span>
   <select id="gamePick" aria-label="Saved games" hidden><option value="">Saved games…</option></select>
-  <span class="chip">protocol <b>v2</b></span>
+  <span class="chip">protocol <b id="protoChip">v2</b></span>
   <span id="status">No video loaded</span>
   <form class="keybox" id="keybox" hidden><input type="password" id="keyIn" placeholder="Site key" autocomplete="current-password"><button class="btn primary" type="submit">Unlock</button></form>
 </div>
@@ -212,12 +217,13 @@ body.dragging::after{content:"Drop the video to open it";position:fixed;inset:10
     <div class="pane" data-pane="cap" hidden>
       <h3>Baseline protocol v2</h3>
       <div class="proto">
-        <b>Sweep</b> one shot every <b>10 s</b>, plus the first and last frame<br>
-        <b>Change</b> checks every <b>2 s</b> and takes a shot when the screen changes by <b>≥ 14</b> (0–255 scale), at least <b>3 s</b> apart<br>
+        <b>Sweep</b> one shot every <input class="pv" data-k="sweep" aria-label="Sweep interval, seconds"> s, plus the first and last frame<br>
+        <b>Change</b> checks every <input class="pv" data-k="step" aria-label="Change check interval, seconds"> s and takes a shot when the screen changes by ≥ <input class="pv" data-k="diff" aria-label="Change threshold, 0 to 255"> (0–255 scale), at least <input class="pv" data-k="gap" aria-label="Minimum gap between change shots, seconds"> s apart<br>
         <b>Requests</b> adds the windows you or Claude asked for in Chat<br>
         <b>Moments</b> are captured from the Plan tab, after you approve them<br>
-        <b>Format</b> JPEG at 90%, full resolution (up to 2560 px wide)<br>
-        Each shot is tagged with its time, why it was taken and the protocol version. A rerun skips times already captured.
+        <b>Format</b> JPEG at <input class="pv" data-k="q" aria-label="JPEG quality, percent">%, full resolution (up to <input class="pv wide" data-k="maxW" aria-label="Maximum width, pixels"> px wide)<br>
+        Each shot is tagged with its time, why it was taken and the protocol version, including any changed settings. A rerun skips times already captured.<br>
+        <span class="pvhint">Click a value to type, or hover and scroll to nudge it. <button type="button" class="btn" id="protoReset" style="padding:2px 8px;font-size:12px">Reset to defaults</button></span>
       </div>
       <div class="row">
         <button class="btn cyan" id="runCap" disabled>Run protocol on this video</button>
@@ -842,7 +848,7 @@ async function storeCapture(t, reasons, extra={}, v=probe){
   await st.upgradeP;   // older evidence is numbered first, so it keeps the lower exhibit numbers
   const capturedAt=new Date().toISOString();
   const {blob,w,h}=await grabBlob(v); const med=await grabMed(v);
-  const meta={id, t:+t.toFixed(3), clock:fmt(t), reasons, protocol:PROTO.v, w, h, source:st.file||"", videoFp:st.fp||"", capturedAt, ...extra};
+  const meta={id, t:+t.toFixed(3), clock:fmt(t), reasons, protocol:protoTag(), w, h, source:st.file||"", videoFp:st.fp||"", capturedAt, ...extra};
   const fd=new FormData(); fd.set("meta",JSON.stringify(meta)); fd.set("full",blob,id+".jpg"); if(med) fd.set("med",med,id+"_m.jpg");
   let res=null;
   for(let k=0;k<3;k++){
@@ -896,7 +902,7 @@ async function runProtocol(onlyRules){
       $("#capMsg").textContent=`Scanning ${fmt(t)} of ${fmt(st.dur)} · ${saved} new · ${skipped} already had`;
       if(k%5===0){ renderThumbs(); draw(); }
     }
-    $("#capMsg").textContent=`${st.stopCap?"Stopped":"Done"}. This run added ${saved} new screenshots; ${skipped} were already saved. Folder ${st.gid}, protocol ${PROTO.v}. ${doneSummary()}`;
+    $("#capMsg").textContent=`${st.stopCap?"Stopped":"Done"}. This run added ${saved} new screenshots; ${skipped} were already saved. Folder ${st.gid}, protocol ${protoTag()}. ${doneSummary()}`;
   }catch(e){ $("#capMsg").textContent="Stopped by an error: "+(e.message||e.code)+". Run again to continue; it skips what's done."; }
   const stopped=st.stopCap;
   st.capturing=false; $("#runCap").disabled=false; $("#stopCap").hidden=true; renderThumbs(); draw();
@@ -1132,6 +1138,26 @@ $("#runSkim").onclick=async()=>{
   }catch(e){ $("#skimMsg").textContent="Skim stopped: "+(e.message||e.code); }
   st.skimming=false; $("#runSkim").disabled=false;
 };
+
+// ---------- editable protocol settings (type, click, or hover + scroll). Detection logic is unchanged; ----------
+// only its numbers can be adjusted. Changed settings are stamped into every shot's protocol field, e.g. "v2 sweep=8".
+const PROTO_DEF={sweep:10, step:2, diff:14, gap:3, q:90, maxW:2560};
+const PROTO_LIM={sweep:[1,120,1], step:[0.5,30,0.5], diff:[1,128,1], gap:[0,60,0.5], q:[50,100,1], maxW:[640,3840,160]};
+function protoVals(){ return {sweep:PROTO.sweep, step:PROTO.step, diff:PROTO.diff, gap:PROTO.gap, q:Math.round(PROTO.q*100), maxW:PROTO.maxW}; }
+function protoTag(){ const v=protoVals(); const ch=Object.keys(PROTO_DEF).filter(k=>v[k]!==PROTO_DEF[k]).map(k=>`${k}=${v[k]}`); return ch.length?`${PROTO.v} ${ch.join(" ")}`:PROTO.v; }
+function setProto(k,val,save=true){
+  const [lo,hi,stp]=PROTO_LIM[k]; let x=Math.round((+val)/stp)*stp; if(!isFinite(x)) x=PROTO_DEF[k]; x=+Math.min(hi,Math.max(lo,x)).toFixed(2);
+  if(k==="q") PROTO.q=x/100; else PROTO[k]=x;
+  const inp=document.querySelector(`.pv[data-k="${k}"]`); if(inp){ inp.value=x; inp.classList.toggle("changed",x!==PROTO_DEF[k]); }
+  $("#protoChip").textContent=protoTag(); if(save) ls.set("tt_proto",protoVals());
+}
+{ const saved=ls.get("tt_proto")||{}; for(const k of Object.keys(PROTO_DEF)) setProto(k, saved[k] ?? PROTO_DEF[k], false);
+  document.querySelectorAll(".pv").forEach(inp=>{ const k=inp.dataset.k, [lo,hi,stp]=PROTO_LIM[k];
+    inp.type="number"; inp.min=lo; inp.max=hi; inp.step=stp; inp.title=`${lo} to ${hi} (default ${PROTO_DEF[k]})`;
+    inp.addEventListener("change",()=>{ if(st.capturing){ toast("Settings apply to the next run."); } setProto(k,inp.value); });
+    inp.addEventListener("wheel",e=>{ e.preventDefault(); setProto(k,(+inp.value||0)+(e.deltaY<0?stp:-stp)); },{passive:false});
+    inp.addEventListener("keydown",e=>{ if(e.key==="Enter") inp.blur(); }); });
+  $("#protoReset").onclick=()=>{ for(const k of Object.keys(PROTO_DEF)) setProto(k,PROTO_DEF[k]); toast("Protocol settings back to the v2 defaults."); }; }
 
 // ---------- HUD strip: the HUD region every 1 s, native pixels, 30 s per strip image ----------
 const HUD={every:1, per:30, labelW:112, q:0.95, v:"hud/1"};
