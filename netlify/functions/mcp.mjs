@@ -6,7 +6,7 @@ import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js";
 import { z } from "zod";
 import { GAME_RE, ID_RE, keyOk, listGames, listCaptures, getImage, getAnnotations, saveAnnotations,
-  listItems, getItem, saveItem, getPlan, getProfile, getSkimIndex, putJSON, getBin, listKeys, savePlanMerged, getJSON, saveOrientation, getOrientation, getProfileProposal } from "../lib/store.mjs";
+  listItems, getItem, saveItem, getPlan, getProfile, getSkimIndex, putJSON, getBin, listKeys, savePlanMerged, getJSON, saveOrientation, getOrientation, getProfileProposal, saveTracking, getTracking } from "../lib/store.mjs";
 import { listEvidence, toCSV, getEvidenceFile, upgradeGame, isUpgraded, sha256, buildTree, buildTally, getReadings, saveReadings, gameHistory } from "../lib/evidence.mjs";
 
 const text = (v) => ({ content: [{ type: "text", text: typeof v === "string" ? v : JSON.stringify(v, null, 1) }] });
@@ -167,6 +167,17 @@ function buildServer() {
     "Director's Cut: this game's wave-0 orientation (summary, trackables with purpose, relationships, importance and cues, things to ignore), plus any profile additions still waiting for Terrell. Use it to plan targeted captures and lane searches. Read-only.",
     { game }, async ({ game: g }) => { const o = await getOrientation(g); const type = o?.gameType || (await getPlan(g))?.gameType || "roworld";
       return text({ orientation: o, pendingProfileAdditions: await getProfileProposal(type), hint: o ? undefined : "No orientation yet: read the skim and call save_orientation." }); });
+
+  // ---------- Track: "tally this" ----------
+  server.tool("propose_tracking",
+    "Director's Cut TRACK: Terrell typed what he wants tallied (see get_tracking.request, or the prompt he pasted). Work out each thing to read (name, unit, where on screen, profile region id if one fits, the cue that shows it changing, kind number|event|state) and the video times to read it at (numbers: regularly and at moments of change, up to about 80 times in all; events: when each happens). Use get_orientation, get_skim and get_timeline_picture. Replaces only your earlier unapproved tracking proposals; everything else in the plan is kept. The times appear dashed on the Timeline for Terrell to keep or drop; readings are taken later, with Approve & collect. Take no pictures.",
+    { game, request: z.string().max(600).optional().describe("Terrell's words, as given"),
+      items: z.array(z.object({ id: z.string().regex(ID_RE), name: z.string().max(60), unit: z.string().max(20).optional(), kind: z.enum(["number", "event", "state"]).optional(),
+        where: z.string().max(120).optional(), region: z.string().max(40).optional(), cue: z.string().max(200).optional() })).min(1).max(30),
+      times: z.array(z.object({ t: z.number().min(0), items: z.array(z.string().regex(ID_RE)).max(30).optional(), why: z.string().max(160).optional() })).min(1).max(120) },
+    async ({ game: g, request, items, times }) => text({ ok: true, ...(await saveTracking(g, { request, items, times }, "Claude")) }));
+  server.tool("get_tracking", "Director's Cut: what Terrell asked to have tallied for this game (his words, the items and where they sit on screen). Read-only.",
+    { game }, async ({ game: g }) => text({ tracking: await getTracking(g) }));
 
   // Lane search: Terrell presses "Find" on one Timeline lane; Claude looks for that kind of moment only
   server.tool("propose_moments",

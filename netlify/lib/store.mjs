@@ -141,3 +141,28 @@ export async function saveOrientation(game, body, by = "Claude", extra = {}) {
 }
 export async function getOrientation(game) { const o = await getJSON(`orient/${game}`); return o && Array.isArray(o.trackables) ? o : null; }
 export async function getProfileProposal(type) { const p = await getJSON(`profileprop/${type}`); return p && (p.regions?.length || p.moments?.length) ? p : null; }
+
+// ---------- Track: "tally this" -> what to read, where, and the moments to read it at (one path for the connector tool AND "Run with Claude") ----------
+export async function saveTracking(game, body, by = "Claude") {
+  if (!body || typeof body !== "object") throw new Error("Expected a tracking object");
+  const seen = new Set();
+  const items = (Array.isArray(body.items) ? body.items : []).slice(0, 30).map((t, i) => {
+    let id = slug(t?.id || t?.name) || "t" + (i + 1); while (seen.has(id)) id += "_"; seen.add(id);
+    return { id, name: clip(t?.name || id, 60), unit: t?.unit ? clip(t.unit, 20) : undefined, kind: ["number", "event", "state"].includes(t?.kind) ? t.kind : "number",
+      where: t?.where ? clip(t.where, 120) : undefined, region: t?.region ? clip(t.region, 40) : undefined, cue: t?.cue ? clip(t.cue, 200) : undefined };
+  }).filter((t) => t.name);
+  if (!items.length) throw new Error("Nothing to track in the answer");
+  const idx = await getSkimIndex(game), dur = +idx?.duration || 0, known = new Set(items.map((t) => t.id));
+  const times = (Array.isArray(body.times) ? body.times : []).slice(0, 120).map((x) => ({ t: +x?.t, items: (Array.isArray(x?.items) ? x.items : []).map(slug).filter((i) => known.has(i)), why: clip(x?.why, 160) }))
+    .filter((x) => Number.isFinite(x.t) && x.t >= 0 && (!dur || x.t <= dur + 1));
+  if (!times.length) throw new Error("No usable times in the answer");
+  const plan = (await getPlan(game)) || { moments: [], status: "draft" }, name = Object.fromEntries(items.map((t) => [t.id, t.name]));
+  const keep = (plan.moments || []).filter((m) => !(m.track && m.by === "claude" && !m.locked && !m.approved));
+  const stamp = Date.now().toString(36), used = new Set(keep.map((m) => m.id));
+  const add = times.map((x, i) => ({ id: `tk_${stamp}_${i}`, t: +x.t.toFixed(2), category: "check", priority: 2, by: "claude", proposed: true, track: x.items,
+    reason: clip(`Read ${(x.items.length ? x.items : [...known]).map((i) => name[i]).join(", ")}${x.why ? ": " + x.why : ""}`, 200) })).filter((m) => !used.has(m.id));
+  await putJSON(`plan/${game}`, { ...plan, moments: [...keep, ...add].sort((a, b) => a.t - b.t), lastEditBy: by });
+  await putJSON(`tracks/${game}`, { request: clip(body.request, 600), items, by, times: add.length, savedAt: new Date().toISOString(), run: body.run && typeof body.run === "object" ? { model: clip(body.run.model, 40), inputTokens: +body.run.inputTokens || 0, outputTokens: +body.run.outputTokens || 0, costUsd: +body.run.costUsd || 0 } : undefined });
+  return { items: items.length, proposed: add.length };
+}
+export async function getTracking(game) { const t = await getJSON(`tracks/${game}`); return t && Array.isArray(t.items) ? t : null; }

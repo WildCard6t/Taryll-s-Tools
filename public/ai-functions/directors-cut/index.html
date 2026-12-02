@@ -326,6 +326,8 @@ body.dragging::after{content:"Drop the video to open it";position:fixed;inset:10
 .tw .tphint{color:#5e5e64;font-size:12px}
 .tw #tpRack .rack{max-height:none;border:1px solid var(--e-line)} .tw #tpRack .tabs button{font-size:12.5px;padding:10px 2px}
 .tw .tpback{width:100%;text-align:left}
+.tw #tpTrack textarea{width:100%;box-sizing:border-box;min-height:64px;background:#1a1a1d;border:1px solid var(--e-line);border-radius:5px;padding:7px 8px;color:#d4d4d8;font:13.5px "Barlow",sans-serif;resize:vertical} .tw #tpTrack textarea:focus{border-color:#68b394;outline:none}
+.tw .tprun0{display:flex;gap:6px;flex-wrap:wrap}
 .tw .tprun{display:flex;gap:6px;flex-wrap:wrap;margin:2px 0 4px 26px}
 .tw .tpbtn2{background:none;border:1px solid var(--e-line);color:#a8a8ae;border-radius:5px;padding:5px 9px;font:500 12.5px "Barlow",sans-serif;cursor:pointer} .tw .tpbtn2:hover{border-color:#68b394;color:#fff}
 /* ---- Run with Claude dialog ---- */
@@ -746,6 +748,10 @@ body.studio #studioBtn{background:#68b394;color:#0f1512;border-color:#68b394}
         <div class="tpadd"><select id="tpCat" aria-label="Type of moment to add"></select><button class="tpbtn" id="tpAdd" type="button">＋ Add at playhead</button></div>
         <div class="tphint">Or double-click an empty spot on a lane to add that lane's type there. ⌕ Find on a lane asks Claude to look for it.</div>
         <div class="tporient" id="tpOrient" hidden></div></div>
+      <div class="tpbox" id="tpTrack"><div class="tph"><b>What do you want tallied?</b><span class="tpdim">Claude finds it and when to read it</span></div>
+        <textarea id="tpTrackText" rows="3" aria-label="What to tally, in your words" placeholder="e.g. troops, max and gold over time; every city I build; when my land % changes"></textarea>
+        <div class="tprun0"><button class="tpbtn" id="tpTrackRun" type="button">▶ Run with Claude</button><button class="tpbtn2" id="tpTrackCopy" type="button">Copy prompt instead</button></div>
+        <div class="tphint" id="tpTrackNote"></div></div>
       <div id="tpRack"></div>
     </aside>
   </div>
@@ -2138,7 +2144,7 @@ const RF=[["troops","Troops"],["max","Max"],["regen","+/s"],["gold","Gold"],["la
 let lastData=null;
 async function loadData(){
   if(!st.gid){ $("#dataBox").replaceChildren(el("div","empty","Open a game first.")); return; } if(!online){ showKey(true); return; }
-  try{ lastData=(await api(`data/${encodeURIComponent(st.gid)}`)).data; try{ lastData.stages=(await api(`stages/${encodeURIComponent(st.gid)}`)).stages; }catch{} try{ lastData.orient=(await api(`orient/${encodeURIComponent(st.gid)}`)).orient; }catch{} renderData(lastData); }catch(e){ $("#dataBox").replaceChildren(el("div","warn","Couldn't load the data: "+e.message)); }
+  try{ lastData=(await api(`data/${encodeURIComponent(st.gid)}`)).data; try{ lastData.stages=(await api(`stages/${encodeURIComponent(st.gid)}`)).stages; }catch{} try{ lastData.orient=(await api(`orient/${encodeURIComponent(st.gid)}`)).orient; }catch{} try{ lastData.tracks=(await api(`tracks/${encodeURIComponent(st.gid)}`)).tracks; }catch{} renderData(lastData); }catch(e){ $("#dataBox").replaceChildren(el("div","warn","Couldn't load the data: "+e.message)); }
 }
 const chips=(obj,lab=k=>k)=>{ const d=el("div","tally"); const ks=Object.keys(obj||{}); if(!ks.length) d.append(el("span","empty","none")); for(const k of ks){ const s=el("span"); s.append(lab(k)+" ",el("b",null,String(obj[k]))); d.append(s); } return d; };
 const fmtVals=v=>v?RF.filter(([k])=>v[k]!=null).map(([k,l])=>`${l} ${typeof v[k]==="boolean"?(v[k]?"yes":"no"):v[k]}`).join(" · ")||"—":"—";
@@ -2147,6 +2153,9 @@ function deltaCell(ch){ const td=el("td"); if(!ch||!Object.keys(ch).length){ td.
 function table(heads,rows){ const t=el("table","dt"), h=el("tr"); heads.forEach(x=>h.append(el("th",null,x))); t.append(h); rows.forEach(r=>t.append(r)); return t; }
 function renderData(d){
   const box=$("#dataBox"); box.textContent=""; const L=k=>CAT[k]?.label||k; anaTiles(d); $("#anaGid").textContent=st.gid||"";
+  const tk=d.tracks; if(tk?.items?.length){ const mine=(st.plan?.moments||[]).filter(m=>(m.track||[]).length), kept=mine.filter(m=>m.approved||m.locked).length;
+    box.append(el("h3",null,`Tallied · ${tk.items.length} item${tk.items.length>1?"s":""}`), el("div","empty",`You asked: "${tk.request||""}". ${mine.length} reading times proposed, ${kept} kept.`));
+    box.append(table(["What","Unit","Where","Cue","Times"],tk.items.map(t=>{ const tr=el("tr"); tr.append(el("td",null,t.name),el("td",null,t.unit||""),el("td",null,t.where||t.region||""),el("td",null,t.cue||""),el("td","num",String(mine.filter(m=>m.track.includes(t.id)).length))); return tr; }))); }
   const o=d.orient; if(o?.trackables?.length){ box.append(el("h3",null,`What can be tracked · Claude's orientation (wave 0)`), el("div","empty",o.summary));
     const name=Object.fromEntries(o.trackables.map(t=>[t.id,t.name]));
     box.append(table(["Importance","What","Where","Why it matters","Relates to","Cue"],o.trackables.slice().sort((a,b)=>IMP_ORDER[a.importance]-IMP_ORDER[b.importance]).map(t=>{ const tr=el("tr");
@@ -2555,7 +2564,7 @@ function twSelectMoment(m){
   if(near){ const pv=el("div","prev"), im=el("img"); pv.append(im); pv.title="Click to expand"; pv.onclick=()=>openViewer(TW.caps.indexOf(near)); box.append(pv);
     twSrc(near,false).then(u=>{ if(TW.sel==="m:"+m.id) im.src=u; }).catch(()=>{}); box.append(el("div","hint",`nearest picture so far: ${ft(near.t)} (no picture of this moment yet)`)); }
   const kind=[m.buildType,m.owner==="neighbour"?(m.ownerName||"neighbour"):m.owner==="me"?"mine":"",m.what,m.direction,m.seaKind].filter(Boolean).join(" · ");
-  const kv=el("div","kv"); for(const [k,v] of [["Time",`${ft(m.t)} (${(+m.t).toFixed(1)} s)`],["What",(CAT[m.category]?.label||m.category)+(kind?" · "+kind:"")],["Why",m.reason||""],["By",m.by==="you"?"Terrell":"Claude"],
+  const kv=el("div","kv"); for(const [k,v] of [["Time",`${ft(m.t)} (${(+m.t).toFixed(1)} s)`],["What",(CAT[m.category]?.label||m.category)+(kind?" · "+kind:"")],["Why",m.reason||""],["Reads",(m.track||[]).map(i=>st.tracks?.items?.find(t=>t.id===i)?.name||i).join(", ")],["By",m.by==="you"?"Terrell":"Claude"],
     ["Status",ok?"kept: its pictures are taken when you press Approve & collect with the video open":"proposed: keep it or drop it"]]){ if(!v) continue; kv.append(el("span",null,k),el("span",null,String(v))); } box.append(kv);
   const row=el("div","links");
   if(!ok){ const keep=el("button","lnk","✓  keep this "+(CAT[m.category]?.label||"moment").toLowerCase()); keep.onclick=()=>{ m.approved=true; m.locked=true; delete m.proposed; savePlanDoc(); renderPlan(); renderTree(); renderTw(); twSelectMoment(m); toast("Kept. Approve & collect will take its pictures."); }; row.append(keep); }
@@ -2812,6 +2821,7 @@ function closeParse(){ if(!PARSE.on) return; PARSE.on=false; $("#tw").classList.
 function tpShow(which){ $("#tw").classList.toggle("showinsp",which==="insp"); }
 function parseInsp(){ if(!PARSE.on) return; tpShow("insp"); const b=el("button","lnk tpback","←  back to adding (Parse)"); b.onclick=()=>tpShow("parse"); $("#twInsp").prepend(b); }
 function tpFill(){ const s=$("#tpCat"); if(!s.options.length) for(const c of PARSE_CATS){ const o=el("option",null,CAT[c]?.label||c); o.value=c; s.append(o); }
+  if(st.tracksFor!==st.gid) loadTracks().then(trackFill); else trackFill();
   const real=vid.getAttribute("src")&&!st.still; $("#tpVidNote").textContent=real?"plays in step with the playhead":"no video open: showing the nearest picture"; tpSteps(); }
 function tpGo(tab,sel){ tpShow("parse"); showTab(tab); setTimeout(()=>{ const n=$(sel); n?.scrollIntoView({block:"center",behavior:"smooth"}); n?.focus?.(); },60); }
 function tpSteps(){ const box=$("#tpSteps"); if(!box) return; box.textContent=""; const ms=st.plan?.moments||[], done=new Set(TW.caps.map(c=>c.momentId).filter(Boolean));
@@ -2968,6 +2978,44 @@ async function orientSave(obj,run){ const g=st.gid, j=await api(`orient/${encode
 const ORIENT_SPEC={title:"Orient: Claude reads the whole game",preparing:"Getting the skim sheets ready…",outEst:3500,maxTokens:16000,prepare:orientPrepare,save:orientSave};
 function tpRunRow(box){ const r=el("div","tprun"); const go=el("button","tpbtn","▶ Run with Claude"); go.type="button"; go.title="Claude reads the skim and fills in what can be tracked. You see the cost before anything is sent."; go.onclick=()=>claudeRun(ORIENT_SPEC);
   const cp=el("button","tpbtn2","Copy prompt instead"); cp.type="button"; cp.title="For a Claude chat that has the throw.tools connector"; cp.onclick=orientAsk; r.append(go,cp); box.append(r); }
+// ---------- Track: type what you want tallied; Claude works out what to read, where, and when ----------
+const TRACK_SYSTEM=`You are helping set up data collection for one recorded game in Director's Cut, a tool that files screenshots as evidence. The person has said, in their own words, what they want tallied. You are shown "skim" contact sheets (one small frame per second of the whole game, the video time printed on each small picture), and sometimes an earlier orientation of the game.
+Work out each thing to read (what it is, where on screen, its unit, the cue that shows it changing) and the video times at which to record it so it can be charted later: numbers need regular readings plus readings at moments of change (about one every 15 to 30 seconds, more where it moves fast); events need the moment each one happens. Use the sheet times. At most 80 times in all, spread across the whole game.
+Reply with ONE JSON object and nothing else (no prose, no markdown fence):
+{"items":[{"id":"short_id","name":"...","unit":"troops|gold|%|...","kind":"number|event|state","where":"where on screen","region":"a profile region id if one fits","cue":"what you see when it changes"}],
+ "times":[{"t":seconds as a number,"items":["ids to read at this time"],"why":"short reason"}]}
+Rules: only what the sheets show; never invent values; ids in times must be ids from items; times must lie inside the video.`;
+const trackText=()=>($("#tpTrackText").value||"").trim();
+async function trackPrepare(text,prog,signal){
+  const sk=st.skim; if(!sk?.sheets) throw new Error("Run the skim first (Parse › Plan › Run skim). Claude reads the skim sheets.");
+  const type=st.plan?.gameType||"roworld", brief=(st.plan?.brief||"").trim(); let profile=null; try{ profile=(await api(`profile/${encodeURIComponent(type)}`)).profile; }catch{}
+  const MAXS=60, all=[...Array(sk.sheets).keys()], pick=all.length>MAXS?Array.from({length:MAXS},(_,i)=>all[Math.floor(i*all.length/MAXS)]):all, per=sk.perSheet/(sk.fps||1), sheets=[]; let imgTok=0;
+  for(let i=0;i<pick.length;i++){ if(signal.aborted) throw new Error("cancelled"); prog(`Getting skim sheet ${i+1} of ${pick.length}…`);
+    const blob=await (await api(`skimimg/${encodeURIComponent(st.gid)}/${pick[i]}`)).blob(); imgTok+=await imgTokens(blob); sheets.push({n:pick[i],b64:await blobB64(blob)}); }
+  if(st.orientFor!==st.gid) await loadOrient(); const o=st.orient;
+  const otxt=o?`Earlier orientation of this game: ${o.summary}\nThings known to be on screen: ${o.trackables.map(t=>`${t.name} (${t.where||t.region||"?"}${t.cue?"; "+t.cue:""})`).join("; ")}`.slice(0,3500):"(no earlier orientation)";
+  const ptxt=profile?JSON.stringify({regions:profile.regions}).slice(0,3000):"(no profile saved for this game type yet)";
+  const intro=`Game ${st.gid}, type ${type}. Video length ${ft(sk.duration||st.dur||0)}.\nWHAT THE PERSON WANTS TALLIED: ${text}\n${brief?"Their brief: "+brief+"\n":""}${otxt}\nKnown screen regions: ${ptxt}\nThe sheets follow in video order.`;
+  const content=[{type:"text",text:intro}], cols=sk.cols||6, rows=sk.rows||5;
+  for(const s of sheets) content.push({type:"text",text:`Sheet ${s.n}: video ${ft(s.n*per)} to ${ft(Math.min(sk.duration||1e9,(s.n+1)*per))}. ${cols} across, ${rows} down, read left to right then top to bottom.`},{type:"image",source:{type:"base64",media_type:"image/jpeg",data:s.b64}});
+  content.push({type:"text",text:"Now write the JSON object."});
+  const txtTok=Math.ceil((TRACK_SYSTEM.length+content.filter(c=>c.type==="text").reduce((a,c)=>a+c.text.length,0))/3.5);
+  const lines=[`${pick.length} skim sheet${pick.length>1?"s":""}${pick.length<sk.sheets?` (an even sample of ${sk.sheets}, to stay cheap)`:""} (about ${imgTok.toLocaleString()} tokens of pictures)`,
+    `your words ("${text.slice(0,70)}${text.length>70?"…":""}")${o?", the orientation":""}${profile?`, the ${type} profile regions`:""} and the instructions (about ${txtTok.toLocaleString()} tokens)`,"no video file and nothing else from your PC"];
+  return {system:TRACK_SYSTEM,content,inTok:imgTok+txtTok,lines}; }
+async function trackSave(text,obj,run){ const g=st.gid, j=await api(`tracks/${encodeURIComponent(g)}`,{method:"PUT",headers:{"content-type":"application/json"},body:JSON.stringify({request:text,items:obj.items,times:obj.times,run})});
+  try{ const pl=(await api(`plan/${encodeURIComponent(g)}`)).plan; if(pl) st.plan=pl; }catch{} await loadTracks(); trackFill(); renderPlan(); tpSteps(); if(!$("#tw").hidden){ renderTree(); renderTw(); }
+  return `Saved: ${j.items} thing${j.items>1?"s":""} to tally and ${j.proposed} times to read ${j.items>1?"them":"it"} at. They are dashed on the Timeline (gauge lane): click one to keep or drop it. Readings are taken later.`; }
+const trackSpec=text=>({title:"Track: "+text.slice(0,40),preparing:"Getting the skim sheets ready…",outEst:4000,maxTokens:16000,prepare:(p,s)=>trackPrepare(text,p,s),save:(o,r)=>trackSave(text,o,r)});
+async function loadTracks(){ try{ st.tracks=(await api(`tracks/${encodeURIComponent(st.gid)}`)).tracks; }catch{ st.tracks=null; } st.tracksFor=st.gid; }
+function trackAsk(){ const t=trackText(); if(!t){ toast("Type what you want tallied first."); return; }
+  const txt=`Set up tracking for ${st.gid} in Director's Cut (throw.tools). I want this tallied: ${t}\nUse get_orientation, get_skim and get_timeline_picture. Work out each thing to read (name, unit, where on screen, the cue that shows it changing) and the video times to read it at (numbers: regularly and at moments of change, up to about 80 times; events: when each happens). Send them with propose_tracking, passing my words as request. Don't take any pictures.`;
+  navigator.clipboard.writeText(txt).then(()=>toast("Prompt copied. Paste it into Claude; the times show dashed on the Timeline when you come back."),()=>prompt("Copy this into Claude:",txt)); }
+$("#tpTrackRun").onclick=()=>{ const t=trackText(); if(!t){ toast("Type what you want tallied first."); $("#tpTrackText").focus(); return; } ls.set("tt_track_"+st.gid,t); claudeRun(trackSpec(t)); };
+$("#tpTrackCopy").onclick=trackAsk;
+$("#tpTrackText").addEventListener("input",()=>{ if(st.gid) ls.set("tt_track_"+st.gid,$("#tpTrackText").value); });
+function trackFill(){ const ta=$("#tpTrackText"); if(document.activeElement!==ta) ta.value=ls.get("tt_track_"+st.gid)||st.tracks?.request||""; const n=st.tracks?.items?.length;
+  $("#tpTrackNote").textContent=n?`Last run: ${n} thing${n>1?"s":""} (${st.tracks.items.map(i=>i.name).slice(0,6).join(", ")}${n>6?"…":""}) · ${st.tracks.times} times proposed.`:"Say it your own way. You see the cost before anything is sent."; }
 const orientLines=label=>{ const t=(st.orient?.trackables||[]).filter(x=>(LANE_INFO[label]?.cats||[]).includes(x.lane)); return t.length?`\nTracked here (Claude's orientation): ${t.map(x=>x.name).join(", ")}`:""; };
 function addMomentAt(t,cat){ if(!st.gid) return null; st.plan=st.plan||{moments:[],status:"draft"};
   const m={id:"u"+Date.now().toString(36), t:+Math.max(0,Math.min(TW.dur,t)).toFixed(2), category:cat, priority:2, reason:"", by:"you", locked:true};

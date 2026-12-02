@@ -1,7 +1,7 @@
 // Web API used by the tool pages. Every call needs the header  x-tools-key: <TOOLS_KEY>.
 import { GAME_RE, ID_RE, KINDS, keyOk, listGames, listCaptures, saveCapture, getImage,
   getAnnotations, saveAnnotations, listItems, saveItem, deleteItem,
-  getPlan, getProfile, getSkimIndex, putJSON, putBin, getBin, savePlanMerged, getJSON, listKeys, saveOrientation, getOrientation, getProfileProposal } from "../lib/store.mjs";
+  getPlan, getProfile, getSkimIndex, putJSON, putBin, getBin, savePlanMerged, getJSON, listKeys, saveOrientation, getOrientation, getProfileProposal, saveTracking, getTracking } from "../lib/store.mjs";
 import { assignExhibit, recordCapture, recordCrop, recordSkim, recordHud, listEvidence, toCSV, getEvidenceFile,
   upgradeGame, isUpgraded, getRecord, setRecycled, buildTree, buildTally, getReadings, gameHistory } from "../lib/evidence.mjs";
 
@@ -154,6 +154,12 @@ export default async (req) => {
         try { const r = await saveOrientation(game, body, "Claude (run from the page)", { run: body?.run && typeof body.run === "object" ? { model: String(body.run.model || "").slice(0, 40), inputTokens: +body.run.inputTokens || 0, outputTokens: +body.run.outputTokens || 0, costUsd: +body.run.costUsd || 0 } : undefined }); return json({ ok: true, ...r }); }
         catch (e) { return bad(String(e.message || e)); } }
       if (m === "DELETE") { await putJSON(`orient/${game}`, {}); return json({ ok: true }); }
+    }
+    // ---- Track: what Terrell wants tallied, what to read, and the times to read it at ----
+    if (route === "tracks" && game) {
+      if (m === "GET") return json({ tracks: await getTracking(game) });
+      if (m === "PUT") { let body; try { body = await req.json(); } catch { return bad("Expected JSON"); }
+        try { return json({ ok: true, ...(await saveTracking(game, body, "Claude (run from the page)")) }); } catch (e) { return bad(String(e.message || e)); } }
     }
     // ---- additions Claude proposes to a game TYPE's shared profile (e.g. roworld): Terrell accepts or dismisses ----
     if (route === "profileprop" && game) {
