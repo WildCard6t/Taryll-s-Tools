@@ -7,7 +7,7 @@ import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/
 import { z } from "zod";
 import { GAME_RE, ID_RE, keyOk, listGames, listCaptures, getImage, getAnnotations, saveAnnotations,
   listItems, getItem, saveItem, getPlan, getProfile, getSkimIndex, putJSON, getBin, listKeys, savePlanMerged } from "../lib/store.mjs";
-import { listEvidence, toCSV, getEvidenceFile, upgradeGame, isUpgraded, sha256 } from "../lib/evidence.mjs";
+import { listEvidence, toCSV, getEvidenceFile, upgradeGame, isUpgraded, sha256, buildTree } from "../lib/evidence.mjs";
 
 const text = (v) => ({ content: [{ type: "text", text: typeof v === "string" ? v : JSON.stringify(v, null, 1) }] });
 const game = z.string().regex(GAME_RE).describe("Game folder name, e.g. G02");
@@ -174,7 +174,8 @@ function buildServer() {
     "status: active, recycled (Terrell put it in the recycle bin; leave it out of analysis), superseded (a redone skim sheet or HUD strip) or void (a retired number). ref is the capture id to use with get_captures / get_crops. " +
     "HUD strips stack one HUD crop per second (time printed on each row) for reading troops, max and +/s. Optional filters. Read-only.",
     { game, from: z.number().optional().describe("Start of window, video seconds"), to: z.number().optional().describe("End of window, video seconds"),
-      kind: z.enum(["capture", "crop", "skim", "hud"]).optional(), format: z.enum(["csv", "json"]).optional().describe("csv (default) or json") },
+      kind: z.enum(["capture", "crop", "skim", "hud"]).optional(),
+      format: z.enum(["csv", "json", "tree"]).optional().describe("csv (default), json, or tree: the folder layout Terrell sees in the Evidence room and on his PC (<GAME>/1_frames, 2_closeups, 3_skim, 4_hud, bin, _retired) with links: closeup-of, build-before, build-after, decision-outcome, replaced-by") },
     async ({ game, from, to, kind, format }) => {
       let up = null;
       if (!(await isUpgraded(game))) up = await upgradeGame(game, 6000);
@@ -183,6 +184,7 @@ function buildServer() {
       if (to != null) recs = recs.filter((r) => r.t == null || r.t <= to);
       if (kind) recs = recs.filter((r) => r.kind === kind);
       const head = up && !up.done ? `NOTE: numbering older items, ${up.remaining} still to go. Call again for the full log.\n` : "";
+      if (format === "tree") return text({ note: head || undefined, ...buildTree(game, recs, await getPlan(game)) });
       return text(format === "json" ? { note: head || undefined, count: recs.length, items: recs.map(({ key, records, ...r }) => r) } : head + toCSV(recs));
     });
 

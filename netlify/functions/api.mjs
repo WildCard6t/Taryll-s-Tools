@@ -3,7 +3,7 @@ import { GAME_RE, ID_RE, KINDS, keyOk, listGames, listCaptures, saveCapture, get
   getAnnotations, saveAnnotations, listItems, saveItem, deleteItem,
   getPlan, getProfile, getSkimIndex, putJSON, putBin, getBin, savePlanMerged, getJSON } from "../lib/store.mjs";
 import { assignExhibit, recordCapture, recordCrop, recordSkim, recordHud, listEvidence, toCSV, getEvidenceFile,
-  upgradeGame, isUpgraded, getRecord, setRecycled } from "../lib/evidence.mjs";
+  upgradeGame, isUpgraded, getRecord, setRecycled, buildTree } from "../lib/evidence.mjs";
 
 const json = (data, status = 200) => new Response(JSON.stringify(data), { status, headers: { "content-type": "application/json", "cache-control": "no-store" } });
 const bad = (msg, status = 400) => json({ error: msg }, status);
@@ -129,6 +129,13 @@ export default async (req) => {
       const meta = await setRecycled(game, a, !body.restore);
       return meta ? json({ ok: true, recycled: !!meta.recycled }) : bad("Not found", 404);
     }
+    // many at once (Recycle all / Restore all): POST /api/recyclemany/:game  body {ids:[...<=40], restore?:true}
+    if (route === "recyclemany" && game && m === "POST") {
+      const body = await req.json().catch(() => ({}));
+      const ids = Array.isArray(body.ids) ? body.ids.filter((x) => ID_RE.test(String(x))).slice(0, 40) : [];
+      let done = 0; for (const id of ids) if (await setRecycled(game, id, !body.restore)) done++;
+      return json({ ok: true, done });
+    }
     // ---- record system ----
     if (route === "evidence" && game) {
       if (m === "POST" && a === "upgrade") return json(await upgradeGame(game, 7000));
@@ -138,6 +145,7 @@ export default async (req) => {
       }
       if (m === "GET") {
         const recs = await listEvidence(game), upgraded = await isUpgraded(game);
+        if (a === "tree") return json({ upgraded, tree: buildTree(game, recs, await getPlan(game)) });
         if (a === "csv") return new Response(toCSV(recs), { headers: { "content-type": "text/csv; charset=utf-8", "cache-control": "no-store",
           "content-disposition": `attachment; filename="${game}_evidence_log.csv"` } });
         return json({ upgraded, count: recs.length, items: recs });

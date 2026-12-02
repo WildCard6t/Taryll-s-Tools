@@ -211,6 +211,45 @@ export async function upgradeGame(game, budgetMs = 6000) {
   if (!remaining) await s.setJSON(`evstate/${game}`, { upgradedAt: new Date().toISOString(), records: RECORDS_VERSION });
   return { done: !remaining, numbered, remaining };
 }
+// ---------- evidence tree: the one folder layout used by the page, the PC folder sync and Claude ----------
+//   <GAME>/1_frames/      full frames (captures)        <GAME>/3_skim/   skim contact sheets
+//   <GAME>/2_closeups/    region crops of those frames  <GAME>/4_hud/    HUD strips
+//   <GAME>/bin/     items Terrell recycled (kept, restorable)
+//   <GAME>/_retired       superseded / void numbers (listed, no file)
+//   <GAME>/<GAME>_evidence_log.csv, README.txt
+export const FOLDERS = { capture: "1_frames", crop: "2_closeups", skim: "3_skim", hud: "4_hud" };
+export function buildTree(game, recs, plan) {
+  const folderOf = (r) => (r.status === "recycled" ? "bin" : r.status === "superseded" || r.status === "void" ? "_retired" : FOLDERS[r.kind] || "other");
+  const items = recs.map((r) => ({ path: `${game}/${folderOf(r)}/${r.file || r.exhibit + "_" + r.region}`, folder: folderOf(r), file: r.file || null,
+    exhibit: r.exhibit, seq: r.seq, region: r.region, kind: r.kind, status: r.status, t: r.t ?? null, clock: r.clock || "", category: r.category || "",
+    phase: r.phase || "", momentId: r.momentId || "", by: r.by || "", priority: r.priority ?? null, sha256: r.sha256 || "", bytes: r.bytes || 0,
+    w: r.w || 0, h: r.h || 0, dtg: r.dtg || "", note: r.note || "", ref: r.ref || "" }));
+  const order = ["1_frames", "2_closeups", "3_skim", "4_hud", "bin", "_retired", "other"];
+  const folders = order.map((name) => ({ name, items: items.filter((i) => i.folder === name).map((i) => i.path) })).filter((f) => f.items.length);
+  // links between items: crop -> its frame; a Build's before -> at -> after; decision -> outcome (plan pairs); redone -> replaced
+  const links = [], byPath = Object.fromEntries(items.map((i) => [i.path, i]));
+  const frameOf = Object.fromEntries(items.filter((i) => i.kind === "capture").map((i) => [i.seq, i.path]));
+  for (const i of items) if (i.kind === "crop" && frameOf[i.seq]) links.push({ type: "closeup-of", from: i.path, to: frameOf[i.seq] });
+  const frames = items.filter((i) => i.kind === "capture" && i.momentId);
+  const byMoment = {}; for (const f of frames) (byMoment[f.momentId] ||= []).push(f);
+  for (const fs of Object.values(byMoment)) {
+    const ph = (p) => fs.find((f) => (f.phase || "at") === p);
+    const b = ph("before"), a = ph("at"), af = ph("after");
+    if (b && a) links.push({ type: "build-before", from: b.path, to: a.path });
+    if (a && af) links.push({ type: "build-after", from: a.path, to: af.path });
+  }
+  for (const m of plan?.moments || []) {
+    if (!m.pair || !byMoment[m.id] || !byMoment[m.pair]) continue;
+    links.push({ type: "decision-outcome", from: (byMoment[m.id].find((f) => !f.phase || f.phase === "at") || byMoment[m.id][0]).path,
+      to: (byMoment[m.pair].find((f) => !f.phase || f.phase === "at") || byMoment[m.pair][0]).path });
+  }
+  for (const i of items) { const m = /replaced by (\S+?) /.exec(i.note); if (m) { const to = items.find((x) => x.exhibit === m[1]); if (to) links.push({ type: "replaced-by", from: i.path, to: to.path }); } }
+  const count = (st) => items.filter((i) => i.status === st).length;
+  return { format: "evidence-tree/1", game, naming: "<GAME>_<exhibit>_t<video seconds>_<category>[-before|-after]_<region>.jpg",
+    counts: { files: items.filter((i) => i.file).length, active: count("active"), recycled: count("recycled"), superseded: count("superseded"), void: count("void") },
+    folders, items: byPath, links };
+}
+
 // Recycle bin: a screenshot is hidden, never erased. Its exhibit number stays retired with it, its custody records
 // (full frame and crops) say "recycled" with who and when, and restore puts everything back to "active".
 export async function setRecycled(game, id, on, by = "Terrell") {

@@ -71,6 +71,34 @@ button{cursor:pointer}
 .progress{height:8px;background:var(--panel2);border-radius:4px;overflow:hidden}
 .progress div{height:100%;width:0;background:var(--claude);transition:width .2s}
 .thumbs{display:grid;grid-template-columns:repeat(auto-fill,minmax(96px,1fr));gap:6px}
+.room{position:fixed;inset:0;z-index:30;background:var(--bg);display:flex;flex-direction:column;gap:10px;padding:14px max(16px,env(safe-area-inset-left,0px)) 14px;overflow:hidden}
+.roomtop{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center}
+.roomtop h2{font:700 24px/1 var(--f-head);text-transform:uppercase;margin:0;letter-spacing:.02em}
+.roomtop h2 span{color:var(--you)}
+.roomacts{margin-left:auto;display:flex;gap:8px;flex-wrap:wrap}
+.namebar{font:600 15px/1.4 var(--f-mono);display:flex;flex-wrap:wrap;gap:2px;align-items:baseline;min-height:22px}
+.namebar span{padding:1px 4px;border-radius:3px}
+.namebar small{display:block;font:500 10.5px/1.2 var(--f-ui);color:var(--dim);text-align:center}
+.namebar .part{display:inline-flex;flex-direction:column}
+.roomtl{background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:6px}
+#roomTl{width:100%;height:230px;display:block;cursor:pointer}
+.roombody{display:grid;grid-template-columns:minmax(260px,1fr) minmax(300px,1.3fr);gap:12px;min-height:0;flex:1}
+@media (max-width:900px){.roombody{grid-template-columns:1fr;overflow:auto}}
+.tree{background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:10px;overflow:auto;font:13px/1.5 var(--f-mono);min-height:0}
+.tree details{margin-left:14px}
+.tree summary{cursor:pointer;color:var(--fg);font-weight:600}
+.tree summary .cnt{color:var(--dim);font-weight:400}
+.tree .f{display:flex;gap:6px;align-items:center;padding:1px 4px;border-radius:3px;cursor:pointer;white-space:nowrap}
+.tree .f:hover,.tree .f.sel{background:var(--panel2)}
+.tree .f i{width:8px;height:8px;border-radius:2px;flex:none}
+.tree .f.st-recycled,.tree .f.st-superseded,.tree .f.st-void{color:var(--dim);text-decoration:line-through}
+.inspect{background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:10px;overflow:auto;min-height:0;display:grid;gap:10px;align-content:start}
+.inspect img{width:100%;border-radius:4px;border:1px solid var(--line);background:#000}
+.inspect table{border-collapse:collapse;font:12.5px/1.45 var(--f-mono);width:100%}
+.inspect td{padding:2px 6px;border-bottom:1px solid var(--line);vertical-align:top;overflow-wrap:anywhere}
+.inspect td:first-child{color:var(--dim);white-space:nowrap}
+.inspect .lk{display:flex;flex-wrap:wrap;gap:6px}
+.chipst{font:700 10.5px/1 var(--f-mono);padding:3px 6px;border-radius:3px;text-transform:uppercase}
 .thumbwrap{position:relative}
 .thumbwrap .binbtn{position:absolute;top:3px;left:3px;width:24px;height:24px;border-radius:4px;border:1px solid var(--line);background:rgba(13,16,20,.85);font-size:13px;line-height:1;padding:0;opacity:0;transition:opacity .12s}
 .thumbwrap:hover .binbtn,.thumbwrap .binbtn:focus-visible{opacity:1}
@@ -248,7 +276,8 @@ body.dragging::after{content:"Drop the video to open it";position:fixed;inset:10
       <div class="empty" id="hudMsg"></div>
       <h3>Screenshots <span id="capCount"></span></h3>
       <div class="thumbs" id="thumbs"></div>
-      <div class="row"><button class="btn" id="binToggle" hidden>Recycle bin</button></div>
+      <div class="row"><button class="btn" id="binToggle" hidden>Recycle bin</button><button class="btn" id="binAll" hidden>Recycle all</button><button class="btn cyan" id="roomOpen">Open evidence room ⤢</button></div>
+      <div class="empty" id="pcSyncMsg"></div>
     </div>
 
     <div class="pane" data-pane="chat" hidden>
@@ -289,6 +318,26 @@ body.dragging::after{content:"Drop the video to open it";position:fixed;inset:10
       <button class="btn" id="copyAnn">Copy annotation JSON</button>
     </div>
   </aside>
+</div>
+
+<div class="room" id="room" hidden role="dialog" aria-modal="true" aria-label="Evidence room">
+  <div class="roomtop">
+    <h2>Evidence room <span id="roomGid"></span></h2>
+    <span class="empty" id="roomCounts"></span>
+    <span class="roomacts">
+      <button class="btn" id="pcLink">Save folders to my PC…</button>
+      <button class="btn" id="pcSync" hidden>Sync now</button>
+      <button class="btn" id="roomZip">Download ZIP</button>
+      <button class="btn primary" id="roomClose">Close</button>
+    </span>
+  </div>
+  <div class="empty" id="roomPcMsg"></div>
+  <div class="namebar" id="nameBar" aria-live="polite"></div>
+  <div class="roomtl"><canvas id="roomTl" aria-label="Evidence timeline: one row per folder, one mark per item. Click a mark to inspect it."></canvas></div>
+  <div class="roombody">
+    <div class="tree" id="roomTree"></div>
+    <div class="inspect" id="roomInspect"><div class="empty">Click any file in the tree or any mark on the timeline to see the picture, its custody record and what it links to.</div></div>
+  </div>
 </div>
 
 <script>
@@ -862,7 +911,7 @@ async function storeCapture(t, reasons, extra={}, v=probe){
     catch(e){ if(k===2||e.code==="unauthorized"||e.code===413) throw e; await new Promise(r=>setTimeout(r,1500*(k+1))); }
   }
   Object.assign(meta,{exhibit:res?.exhibit||null, seq:res?.seq||null, file:res?.file||null});
-  st.caps.push(meta); st.caps.sort((a,b)=>a.t-b.t);
+  st.caps.push(meta); st.caps.sort((a,b)=>a.t-b.t); queueSync();
   return true;
 }
 async function captureNow(){
@@ -923,6 +972,7 @@ function renderThumbs(){
   const bin=st.binned||[], showBin=st.showBin&&bin.length;
   $("#binToggle").hidden=!bin.length; $("#binToggle").textContent=showBin?"Back to screenshots":`Recycle bin (${bin.length})`;
   const list=showBin?bin:st.caps;
+  $("#binAll").hidden=!list.length; $("#binAll").textContent=showBin?`Restore all (${list.length})`:`Recycle all (${list.length})`;
   if(!list.length){ box.appendChild(el("div","empty","None yet for this game.")); return; }
   for(const cp of list){
     const wrap=el("div","thumbwrap");
@@ -938,13 +988,28 @@ function renderThumbs(){
   }
 }
 $("#binToggle").onclick=()=>{ st.showBin=!st.showBin; renderThumbs(); };
+// Recycle all / Restore all: same recoverable bin, logged per item. Typing the count guards against a slip.
+$("#binAll").onclick=async()=>{
+  if(!online){ showKey(true); return; }
+  const restore=!!(st.showBin&&(st.binned||[]).length), list=restore?st.binned:st.caps, n=list.length; if(!n) return;
+  if(!restore){ const ans=prompt(`Are you sure you want to delete the whole collection?\n\nAll ${n} screenshots of ${st.gid} (and their close-ups) move to the bin. Nothing is erased and you can restore them.\n\nType ${n} to confirm.`);
+    if(ans===null) return; if(ans.trim()!==String(n)){ toast("Number didn't match, so nothing was deleted."); return; } }
+  else if(!confirm(`Restore all ${n} screenshots from the bin?`)) return;
+  const btn=$("#binAll"); btn.disabled=true; let done=0;
+  try{ for(let i=0;i<n;i+=40){ const ids=list.slice(i,i+40).map(c=>c.id);
+      const r=await api(`recyclemany/${encodeURIComponent(st.gid)}`,{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify(restore?{ids,restore:true}:{ids})});
+      done+=r.done; btn.textContent=`${restore?"Restoring":"Recycling"} ${done}/${n}…`; }
+    toast(restore?`Restored ${done} screenshots.`:`Moved ${done} screenshots to the bin.`); if(restore) st.showBin=false; }
+  catch(e){ toast(`Stopped after ${done}: ${e.message}. Press again to finish.`); }
+  btn.disabled=false; await load(); queueSync(); if(!$("#room").hidden) loadRoom();
+};
 // Recycle = hide, never erase: the image, its exhibit number and its custody record all stay, marked "recycled".
 async function recycleShot(cp,on){
   if(!online){ showKey(true); return; }
   const name=cp.file||`${cp.clock} screenshot`;
   if(on && !confirm(`Are you sure you want to delete this screenshot?\n\n${name}\n\nIt moves to the Recycle bin (under the screenshots), where you can restore it. Its exhibit number is never reused.`)) return;
   try{ await api(`recycle/${encodeURIComponent(st.gid)}/${encodeURIComponent(cp.id)}`,{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify(on?{}:{restore:true})});
-    toast(on?"Moved to the Recycle bin.":"Restored."); if(!on && !(st.binned||[]).some(x=>x.id!==cp.id)) st.showBin=false; await load(); }
+    toast(on?"Moved to the Recycle bin.":"Restored."); if(!on && !(st.binned||[]).some(x=>x.id!==cp.id)) st.showBin=false; await load(); queueSync(); }
   catch(e){ toast("Couldn't "+(on?"recycle":"restore")+": "+e.message); }
 }
 
@@ -1157,7 +1222,7 @@ $("#runSkim").onclick=async()=>{
       fd.set("capturedAt",new Date().toISOString()); fd.set("videoFp",st.fp||""); fd.set("source",st.file||"");
       await api(`skim/${encodeURIComponent(st.gid)}`,{method:"POST",body:fd});
     }
-    $("#skimBar").style.width="100%"; $("#skimMsg").textContent=`Done: ${sheets} contact sheets. Next, save your brief and ask Claude to plan.`;
+    $("#skimBar").style.width="100%"; $("#skimMsg").textContent=`Done: ${sheets} contact sheets. Next, save your brief and ask Claude to plan.`; queueSync();
   }catch(e){ $("#skimMsg").textContent="Skim stopped: "+(e.message||e.code); }
   st.skimming=false; $("#runSkim").disabled=false;
 };
@@ -1245,7 +1310,7 @@ async function runHud(){
       await api(`hud/${g}`,{method:"POST",body:fd}); made++;
     }
     $("#hudMsg").textContent=`${st.stopHud?"Stopped":"Done"}. ${made} new strip${made===1?"":"s"}${kept?`, ${kept} already saved`:""}. Each strip holds ${HUD.per} s of HUD, one row per second. Claude reads them with get_evidence_log and get_exhibits.`;
-    if(!st.stopHud) $("#hudBar").style.width="100%";
+    if(!st.stopHud) $("#hudBar").style.width="100%"; queueSync();
   }catch(e){ $("#hudMsg").textContent="HUD strip stopped by an error: "+(e.message||e.code)+". Run again to continue; finished strips are kept."; }
   st.hudding=false; $("#hudRun").disabled=false; $("#hudStop").hidden=true;
 }
@@ -1331,6 +1396,154 @@ $("#evZip").onclick=async()=>{
   }catch(e){ $("#evMsg").textContent="Export stopped: "+(e.message||e.code); }
   finally{ st.zipping=false; $("#evZip").disabled=false; }
 };
+
+// ---------- evidence room: big timeline + folder tree + custody inspector (same tree Claude gets) ----------
+const ROOM_ROWS=[["1_frames","Frames"],["2_closeups","Close-ups"],["3_skim","Skim sheets"],["4_hud","HUD strips"],["bin","Bin"],["_retired","Retired"]];
+const LINK_COL={"closeup-of":"rgba(139,151,164,.55)","build-before":"#ff5fd2","build-after":"#ff5fd2","decision-outcome":"#ffba30","replaced-by":"rgba(139,151,164,.8)"};
+const room={tree:null, sel:null, marks:[]};
+const catColor=c=>({skim:"#8b97a4",hud:"#40d6ff"})[c]||CAT[c]?.c||"#8b97a4";
+async function openRoom(){
+  if(!st.gid){ toast("Open a game first."); return; } if(!online){ showKey(true); return; }
+  $("#room").hidden=false; $("#roomGid").textContent=st.gid; document.body.style.overflow="hidden";
+  await loadRoom(); await pcStatus();
+}
+async function loadRoom(){
+  try{ await st.upgradeP; room.tree=(await api(`evidence/${encodeURIComponent(st.gid)}/tree`)).tree; }
+  catch(e){ toast("Couldn't load the evidence: "+e.message); return; }
+  const c=room.tree.counts; $("#roomCounts").textContent=`${c.files} files · ${c.active} active · ${c.recycled} recycled · ${c.superseded+c.void} retired`;
+  if(room.sel && !room.tree.items[room.sel]) room.sel=null;
+  renderTree(); drawRoomTl(); inspect(room.sel);
+}
+$("#roomOpen").onclick=openRoom;
+$("#roomClose").onclick=()=>{ $("#room").hidden=true; document.body.style.overflow=""; };
+$("#roomZip").onclick=()=>$("#evZip").click();
+addEventListener("keydown",e=>{ if(e.key==="Escape" && !$("#room").hidden) $("#roomClose").click(); });
+addEventListener("resize",()=>{ if(!$("#room").hidden) drawRoomTl(); });
+function renderTree(){
+  const T=room.tree, box=$("#roomTree"); box.textContent="";
+  const top=el("details"); top.open=true; top.style.marginLeft="0";
+  const s=el("summary",null,`📁 ${T.game}/ `); s.append(el("span","cnt",`(${T.counts.files} files)`)); top.append(s);
+  for(const f of T.folders){
+    const d=el("details"); d.open=f.name!=="_retired"&&f.items.length<=400; const sm=el("summary",null,`📁 ${f.name}/ `); sm.append(el("span","cnt",`(${f.items.length})`)); d.append(sm);
+    for(const p of f.items){ const it=T.items[p];
+      const row=el("div","f st-"+it.status+(room.sel===p?" sel":"")); row.dataset.p=p;
+      const sw=el("i"); sw.style.background=catColor(it.category); row.append(sw, document.createTextNode(it.file||`${it.exhibit} (${it.status}, no file)`));
+      row.onclick=()=>{ room.sel=p; renderTree(); drawRoomTl(); inspect(p); };
+      d.append(row); }
+    top.append(d); }
+  const files=[`${T.game}_evidence_log.csv`,"evidence_tree.json","README.txt"];
+  for(const n of files){ const r=el("div","f"); r.append(el("i"), document.createTextNode(n)); r.style.cursor="default"; top.append(r); }
+  box.append(top);
+  box.querySelector(".f.sel")?.scrollIntoView({block:"nearest"});
+}
+function drawRoomTl(){
+  const cv=$("#roomTl"), dpr=Math.min(2,devicePixelRatio||1), W=cv.width=Math.round(cv.clientWidth*dpr), H=cv.height=Math.round(230*dpr), c=cv.getContext("2d"), d=dpr;
+  c.clearRect(0,0,W,H); const T=room.tree; if(!T) return;
+  const items=Object.values(T.items), dur=Math.max(st.dur||0,...items.map(i=>(i.t||0)+(i.kind==="skim"?30:i.kind==="hud"?30:0)),10);
+  const L=92*d, R=W-10*d, top=20*d, rh=(H-top-6*d)/ROOM_ROWS.length, X=t=>L+(t/dur)*(R-L), Y=i=>top+i*rh+rh/2;
+  c.font=`600 ${11*d}px Barlow, sans-serif`; c.textBaseline="middle";
+  ROOM_ROWS.forEach(([k,lab],i)=>{ c.fillStyle=i%2?"#171d24":"#131820"; c.fillRect(0,top+i*rh,W,rh); c.fillStyle="#8b97a4"; c.fillText(lab,6*d,Y(i)); });
+  const stepOpts=[5,10,15,30,60,120,300,600]; const step=stepOpts.find(x=>dur/x<=14)||900; c.font=`500 ${10*d}px JetBrains Mono, monospace`; c.fillStyle="#8b97a4";
+  for(let k=0;k<=dur;k+=step){ const x=X(k); c.fillRect(x,top-6*d,1,5*d); c.fillText(fmt(k).replace(/\.0$/,""),x+2*d,8*d); }
+  const rowOf=it=>Math.max(0,ROOM_ROWS.findIndex(r=>r[0]===it.folder)), pos={};
+  for(const it of items){ pos[it.path]=[X(it.t||0),Y(rowOf(it))]; }
+  // links first, so marks sit on top
+  for(const ln of T.links){ const a=pos[ln.from], b=pos[ln.to]; if(!a||!b) continue;
+    c.strokeStyle=LINK_COL[ln.type]||"#888"; c.lineWidth=(ln.type==="closeup-of"?1:1.8)*d; c.setLineDash(ln.type==="replaced-by"?[4*d,3*d]:[]);
+    c.beginPath(); c.moveTo(a[0],a[1]); if(a[1]===b[1]){ c.quadraticCurveTo((a[0]+b[0])/2,a[1]-rh*.9,b[0],b[1]); } else c.lineTo(b[0],b[1]); c.stroke(); c.setLineDash([]); }
+  room.marks=[];
+  for(const it of items){ const [x,y]=pos[it.path], col=catColor(it.category), live=it.status==="active", h=rh*({1:.8,2:.66,3:.5,4:.36}[it.priority]||.5);
+    c.globalAlpha=live?1:.55;
+    if(!live){ c.strokeStyle="#8b97a4"; c.lineWidth=1.5*d; c.strokeRect(x-3*d,y-h/2,6*d,h); }
+    else if(it.by==="Terrell"){ c.strokeStyle=col; c.lineWidth=2*d; c.beginPath(); c.arc(x,y,Math.max(3*d,h/3),0,7); c.stroke(); }
+    else if(it.by==="Claude"){ c.fillStyle=col; c.fillRect(x-2*d,y-h/2,4*d,h); }
+    else { c.fillStyle=col; c.fillRect(x-.7*d,y-h/2,1.4*d,h); }
+    c.globalAlpha=1;
+    if(room.sel===it.path){ c.strokeStyle="#fff"; c.lineWidth=1.5*d; c.strokeRect(x-6*d,y-rh/2+2*d,12*d,rh-4*d); }
+    room.marks.push([x/d,y/d,it.path]); }
+  if(st.dur){ c.fillStyle="rgba(255,255,255,.7)"; c.fillRect(X(vid.currentTime||0)-.5*d,top,1*d,H-top); }
+}
+$("#roomTl").addEventListener("click",e=>{ const r=$("#roomTl").getBoundingClientRect(), x=e.clientX-r.left, y=e.clientY-r.top; let best=null, bd=12;
+  for(const [mx,my,p] of room.marks){ const dd=Math.hypot(mx-x,(my-y)*.4); if(dd<bd){ bd=dd; best=p; } }
+  if(best){ room.sel=best; renderTree(); drawRoomTl(); inspect(best); } });
+let roomImgUrl=null;
+function inspect(p){
+  const box=$("#roomInspect"), it=p&&room.tree?.items[p]; nameBar(it);
+  if(!it){ box.replaceChildren(el("div","empty","Click any file in the tree or any mark on the timeline to see the picture, its custody record and what it links to.")); return; }
+  box.textContent="";
+  const head=el("div","row"); const chip=el("span","chipst",it.status); chip.style.background=it.status==="active"?"#1f4d2c":it.status==="recycled"?"#4d3a12":"#3a3f47"; head.append(chip, el("b",null,it.exhibit), el("span","empty",it.path)); box.append(head);
+  if(it.file && it.status!=="superseded"){ const img=new Image(); img.alt=it.file; box.append(img);
+    api(`evidence/${encodeURIComponent(room.tree.game)}/file/${encodeURIComponent(it.file)}`).then(r=>r.blob()).then(b=>{ if(roomImgUrl) URL.revokeObjectURL(roomImgUrl); roomImgUrl=URL.createObjectURL(b); img.src=roomImgUrl; }).catch(()=>img.replaceWith(el("div","empty","Image not available."))); }
+  const tb=el("table"); const rows=[["file",it.file||"(none)"],["exhibit",it.exhibit],["video time",`${it.clock} (t=${it.t}s)`],["why",it.category+(it.phase?` · ${it.phase}`:"")],["placed by",it.by],["priority",it.priority??""],
+    ["captured",it.dtg],["size",`${it.w}×${it.h} px · ${(it.bytes/1024).toFixed(0)} KB`],["SHA-256",it.sha256],["ref",it.ref],["note",it.note]];
+  for(const [k,v] of rows){ if(v===""||v==null) continue; const tr=el("tr"); tr.append(el("td",null,k),el("td",null,String(v))); tb.append(tr); } box.append(tb);
+  const lks=room.tree.links.filter(l=>l.from===p||l.to===p);
+  if(lks.length){ const lk=el("div","lk"); lk.append(el("span","empty","Links:"));
+    for(const l of lks){ const other=l.from===p?l.to:l.from, o=room.tree.items[other]; const out=l.from===p, X=o.exhibit, txt=({
+        "closeup-of":out?`close-up of ${X}`:`close-up: ${X}`, "build-before":out?`before shot of ${X}`:`before shot: ${X}`,
+        "build-after":out?`after-check: ${X}`:`after-check of ${X}`, "decision-outcome":out?`outcome: ${X}`:`decision: ${X}`,
+        "replaced-by":out?`replaced by ${X}`:`replaces ${X}` })[l.type]||X;
+      const b=el("button","btn",txt); b.style.padding="2px 8px"; b.style.borderColor=LINK_COL[l.type]; b.onclick=()=>{ room.sel=other; renderTree(); drawRoomTl(); inspect(other); }; lk.append(b); }
+    box.append(lk); }
+  if(it.t!=null && st.dur){ const go=el("button","btn","Show this moment in the video"); go.onclick=()=>{ $("#roomClose").click(); vid.currentTime=it.t; vid.pause(); draw(); }; box.append(go); }
+}
+function nameBar(it){
+  const bar=$("#nameBar"); bar.textContent="";
+  const m=it?.file?.match(/^(.+?)_(\d{4,})_(t[\d.]+)_([a-z0-9-]+)_([A-Za-z0-9-]+)(\.jpg)$/);
+  if(!m){ bar.append(el("span","empty","How a name reads: GAME _ exhibit _ video time _ why _ region .jpg. Pick a file to see its parts.")); return; }
+  const parts=[[m[1],"game","#ffba30"],[m[2],"exhibit no.","#40d6ff"],[m[3],"video time","#5ae678"],[m[4],"why taken",catColor(it.category)],[m[5],"region","#b07cff"]];
+  parts.forEach(([v,lab,col],i)=>{ const p=el("span","part"); const s=el("span",null,v); s.style.background=rgba(col,.18); s.style.color=col; p.append(s,el("small",null,lab)); bar.append(p); if(i<4) bar.append(el("span",null,"_")); });
+  bar.append(el("span",null,m[6]));
+}
+
+// ---------- save each video's evidence into a folder on the PC (File System Access; ZIP is the fallback) ----------
+const canDir=!!window.showDirectoryPicker;
+async function pcRoot(){ return await idb.get("evroot"); }
+async function pcStatus(){
+  const h=await pcRoot(), msg=$("#roomPcMsg");
+  if(!canDir){ $("#pcLink").hidden=true; msg.textContent="This browser can't write folders to your PC, so use Download ZIP to get the same folders."; return; }
+  $("#pcSync").hidden=!h; $("#pcLink").textContent=h?"Change PC folder…":"Save folders to my PC…";
+  if(!h){ msg.textContent="Pick a folder once (for example Documents\\AI\\Executive Director\\Roworld\\Evidence) and every game gets its own sub-folder there, kept up to date as you capture."; return; }
+  const p=await h.queryPermission?.({mode:"readwrite"});
+  msg.textContent=p==="granted"?`Saving to your PC folder "${h.name}\\${st.gid}". New shots are added automatically.`:`PC folder "${h.name}" is linked. Press Sync now to allow access again (browsers ask once per visit).`;
+}
+$("#pcLink").onclick=()=>{
+  showDirectoryPicker({id:"dcut-evidence",mode:"readwrite"}).then(async h=>{ await idb.set("evroot",h); await pcStatus(); await pcSync(true); })
+    .catch(e=>{ if(e?.name!=="AbortError"||1) $("#roomPcMsg").textContent=e?.name==="AbortError"?"No folder picked. (If no window appeared, this browser blocks folder access: use Download ZIP.)":"Couldn't open the folder: "+e.message; });
+};
+$("#pcSync").onclick=()=>pcSync(true);
+let syncing=false, syncTimer=null;
+function queueSync(){ clearTimeout(syncTimer); syncTimer=setTimeout(()=>pcSync(false),6000); }
+async function pcSync(interactive){
+  if(syncing||!st.gid||!online||!canDir) return; const h=await pcRoot(); if(!h) return;
+  let p=await h.queryPermission({mode:"readwrite"}); if(p!=="granted" && interactive) p=await h.requestPermission({mode:"readwrite"}).catch(()=>"denied");
+  if(p!=="granted"){ if(interactive) $("#roomPcMsg").textContent="Folder access wasn't allowed, so nothing was saved."; return; }
+  syncing=true; const gid=st.gid, g=encodeURIComponent(gid), say=t=>{ $("#roomPcMsg").textContent=t; $("#pcSyncMsg").textContent=t; };
+  try{
+    const T=(await api(`evidence/${g}/tree`)).tree, gameDir=await h.getDirectoryHandle(gid,{create:true}); let wrote=0, moved=0, kept=0;
+    const dirs={}; const dirOf=async n=>dirs[n]??=await gameDir.getDirectoryHandle(n,{create:true});
+    const has=async(dir,name,size)=>{ try{ const f=await (await dir.getFileHandle(name)).getFile(); return f.size===size; }catch{ return false; } };
+    const write=async(dir,name,data)=>{ const fh=await dir.getFileHandle(name,{create:true}); const w=await fh.createWritable(); await w.write(data); await w.close(); };
+    const items=Object.values(T.items).filter(i=>i.file&&i.folder!=="_retired");
+    for(let k=0;k<items.length;k++){ const it=items[k];
+      const dir=await dirOf(it.folder);
+      if(await has(dir,it.file,it.bytes)) kept++;
+      else { const buf=await (await api(`evidence/${g}/file/${encodeURIComponent(it.file)}`)).arrayBuffer(); await write(dir,it.file,buf); wrote++; }
+      // keep one copy only: a recycled item leaves its normal folder, a restored one leaves bin
+      const other=it.folder==="bin"?({capture:"1_frames",crop:"2_closeups",skim:"3_skim",hud:"4_hud"})[it.kind]:"bin";
+      try{ const od=await gameDir.getDirectoryHandle(other); await od.removeEntry(it.file); moved++; }catch{}
+      if(k%10===0) say(`Saving ${gid} to your PC: ${k+1}/${items.length}…`);
+    }
+    await write(gameDir,`${gid}_evidence_log.csv`,await (await api(`evidence/${g}/csv`)).blob());
+    await write(gameDir,"evidence_tree.json",JSON.stringify(T,null,1));
+    await write(gameDir,"README.txt",[`Evidence for ${gid}, kept in sync by Director's Cut (throw.tools).`,"",`Names: ${T.naming}`,
+      "1_frames = full screenshots · 2_closeups = region crops of those frames · 3_skim = 1 fps contact sheets · 4_hud = HUD strips, one row per second",
+      "bin = shots you recycled on the site (restore them there) · evidence_tree.json = folders + links (close-up of, build before/after, decision -> outcome)",
+      `${gid}_evidence_log.csv = chain of custody for every item (time, fingerprint, SHA-256, who placed it).`,"",`Last synced ${new Date().toISOString()}`].join("\r\n"));
+    say(`Saved to your PC folder "${h.name}\\${gid}": ${wrote} new file${wrote===1?"":"s"}, ${kept} already there${moved?`, ${moved} moved`:""}.`);
+  }catch(e){ say("PC folder sync stopped: "+(e.message||e)); }
+  syncing=false;
+}
 
 // ---------- notes ----------
 function startPlacing(){ if(!st.dur) return; vid.pause(); st.placing=true; screen.classList.add("placing"); toast("Click the spot on the video for your note."); }
