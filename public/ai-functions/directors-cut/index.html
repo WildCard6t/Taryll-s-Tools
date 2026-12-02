@@ -307,18 +307,41 @@ body.dragging::after{content:"Drop the video to open it";position:fixed;inset:10
 .tw .twmain{grid-template-rows:minmax(0,1fr)}
 @media (max-width:1100px){.tw .twmain{grid-template-columns:200px minmax(0,1fr)}.tw .twinsp{display:none}}
 .tw .twinsp .prev{position:relative} .tw .twinsp .prev img{position:absolute;inset:0}
+/* ---- stage bar: the pipeline Import > Parse > Manage > Library > Analyse, always on top ---- */
+:root{--sbh:76px}
+body{padding-top:var(--sbh)}
+.sbar{position:fixed;left:0;right:0;top:0;height:var(--sbh);z-index:45;background:#151517;border-bottom:1px solid #2c2c30;font:13px/1.3 "Barlow",system-ui,sans-serif;color:#b2b2b8;display:grid;grid-template-rows:44px 32px}
+.sbar .s1{display:flex;align-items:stretch;gap:2px;padding:0 14px;overflow-x:auto;scrollbar-width:none}
+.sbar .brand{font:700 15px "Barlow",sans-serif;letter-spacing:.06em;color:#d9b36c;align-self:center;margin-right:18px;white-space:nowrap;text-decoration:none}
+.sbar .brand small{color:#727278;font-weight:500;letter-spacing:0;margin-left:8px;font-size:13px}
+.sbar .stg{background:none;border:0;border-bottom:2px solid transparent;color:#727278;font:500 14.5px "Barlow",sans-serif;padding:0 14px;display:flex;align-items:center;gap:8px;white-space:nowrap;cursor:pointer}
+.sbar .stg i{font-style:normal;width:20px;height:20px;border-radius:50%;border:1px solid #3a3a40;display:grid;place-items:center;font:600 11px "JetBrains Mono",monospace;color:#8a8a90}
+.sbar .stg:hover{color:#d4d4d8} .sbar .stg.on{color:#e2e2e6;border-bottom-color:#68b394} .sbar .stg.on i{background:#68b394;border-color:#68b394;color:#0f1512}
+.sbar .arr{align-self:center;color:#3a3a40;font-size:12px}
+.sbar .s2{display:flex;align-items:center;gap:4px;padding:0 14px 0 calc(14px + 150px);background:#1a1a1d;border-top:1px solid #222226;overflow-x:auto;scrollbar-width:none}
+.sbar .sub{background:none;border:1px solid transparent;border-radius:5px;color:#8a8a90;font:500 13px "Barlow",sans-serif;padding:3px 10px;white-space:nowrap;cursor:pointer}
+.sbar .sub:hover{color:#e2e2e6;background:#222226} .sbar .sub.on{color:#e2e2e6;background:#262629;border-color:#34343a}
+.sbar .what{margin-left:auto;color:#5e5e64;font-size:12px;white-space:nowrap}
+.tw,.room{top:var(--sbh)!important}
+.tw .twtabs{display:none}
+.viewer{z-index:50}
+@media (max-width:700px){.sbar .s2{padding-left:14px}.sbar .what{display:none}}
 </style>
 </head><body>
+<nav class="sbar" id="sbar" aria-label="Director's Cut stages">
+  <div class="s1"><a class="brand" href="/#ai-functions" title="Back to throw.tools">THROW.TOOLS<small>Director's Cut</small></a></div>
+  <div class="s2"></div>
+</nav>
 
 <div class="top">
   <a class="back" href="/#ai-functions">← throw.tools / AI functions</a>
   <h1>Director's <span>Cut</span></h1>
   <span class="chip">folder <b id="gidChip">—</b></span>
   <select id="gamePick" aria-label="Saved games" hidden><option value="">Saved games…</option></select>
-  <button class="btn" id="topGames" title="Every game: open one, see where it stopped, or add a new one">Game history</button>
-  <button class="btn cyan" id="topRoom" title="Every screenshot, filed: timeline, folders, custody">Evidence room</button>
-  <button class="btn cyan" id="topTimeline" title="Every picture on a zoomable timeline, down to the original file">Timeline</button>
-  <button class="btn" id="studioBtn" title="Editor-style layout: games, big multi-track timeline, recipe">Studio</button>
+  <button class="btn" id="topGames" hidden title="Every game: open one, see where it stopped, or add a new one">Game history</button>
+  <button class="btn cyan" id="topRoom" hidden title="Every screenshot, filed: timeline, folders, custody">Evidence room</button>
+  <button class="btn cyan" id="topTimeline" hidden title="Every picture on a zoomable timeline, down to the original file">Timeline</button>
+  <button class="btn" id="studioBtn" hidden title="Editor-style layout: games, big multi-track timeline, recipe">Studio</button>
   <button class="chip" id="pcChip" title="Where your evidence is kept on this PC">PC folder: off</button>
   <span class="chip">protocol <b id="protoChip">v2</b></span>
   <span id="status">No video loaded</span>
@@ -2530,6 +2553,34 @@ addEventListener("keydown",e=>{
   if(!$("#viewer").hidden){ if(e.key==="Escape") closeViewer(); else if(e.key==="ArrowLeft") $("#vPrev").click(); else if(e.key==="ArrowRight") $("#vNext").click(); else return; e.preventDefault(); e.stopImmediatePropagation(); return; }
   if(!$("#tw").hidden && e.key==="Escape"){ $("#twClose").click(); e.stopImmediatePropagation(); }
 },true);
+
+// ---------- stage bar: every feature filed under one of five stages ----------
+const STAGES=[
+  ["import","Import","bring a recording in",[["video","Video",()=>{ setStudio(false); }],["add","+ Add new game",()=>{ setStudio(false); pickVideo(); }],["reopen","Reopen last video",()=>{ setStudio(false); $("#reopen").click(); }]]],
+  ["parse","Parse","pull the information out of the footage",[["plan","Plan",()=>{ setStudio(false); showTab("plan"); }],["studio","Studio",()=>setStudio(true)],["recipe","Recipe",()=>showTab("recipe")],["baseline","Baseline",()=>showTab("cap")],["chat","Chat",()=>showTab("chat")],["notes","Notes",()=>showTab("notes")]]],
+  ["manage","Manage","see and sort what was captured",[["timeline","Timeline",()=>openTimeline()],["room","Evidence room",()=>openRoom()],["games","Game history",()=>openGames()]]],
+  ["library","Library","where the data is kept",[["pc","PC folder",()=>$("#pcChip").click()],["export","Export",()=>{ setStudio(false); showTab("out"); }]]],
+  ["analyse","Analyse","what the data says",[["data","Data",()=>{ setStudio(false); showTab("data"); }]]],
+];
+let curStage=null, curSub=null;
+function markStage(stage,sub){ curStage=stage; curSub=sub; const s1=$("#sbar .s1"), s2=$("#sbar .s2");
+  s1.querySelectorAll(".stg").forEach(b=>b.classList.toggle("on",b.dataset.stage===stage));
+  const S=STAGES.find(s=>s[0]===stage); s2.textContent=""; if(!S) return;
+  for(const [k,label] of S[3]){ const b=el("button","sub"+(k===sub?" on":""),label); b.type="button"; b.onclick=()=>goStage(stage,k); s2.append(b); }
+  s2.append(el("span","what",`${S[1]}: ${S[2]}`)); }
+function closeOverlays(){ closeViewer(); if(!$("#tw").hidden) $("#twClose").click(); if(!$("#room").hidden) $("#roomClose").click(); }
+function goStage(stage,sub){ const S=STAGES.find(s=>s[0]===stage); if(!S) return; const it=S[3].find(x=>x[0]===sub)||S[3][0];
+  // Manage's screens are full windows of their own; everything else lives on the video page
+  if(!(it[0]==="timeline" && !$("#tw").hidden)) closeOverlays(); markStage(stage,it[0]); it[2](); }
+{ const s1=$("#sbar .s1"); STAGES.forEach(([k,label,what],i)=>{ if(i) s1.append(el("span","arr","›")); const b=el("button","stg"); b.type="button"; b.dataset.stage=k; b.title=`${label}: ${what}`; b.append(el("i",null,String(i+1)),el("span",null,label)); b.onclick=()=>goStage(k,k===curStage?curSub:null); s1.append(b); }); }
+// keep the bar honest when a screen opens some other way (keyboard, a link inside a panel)
+{ const oT=openTimeline, oR=openRoom, oG=openGames;
+  openTimeline=function(...a){ markStage("manage","timeline"); return oT.apply(this,a); };
+  openRoom=function(...a){ markStage("manage","room"); return oR.apply(this,a); };
+  openGames=function(...a){ markStage("manage","games"); return oG.apply(this,a); }; }
+$("#twClose").addEventListener("click",()=>{ if(curStage==="manage") markStage("import","video"); });
+$("#roomClose").addEventListener("click",()=>{ if(curStage==="manage") markStage("import","video"); });
+markStage("import","video");
 
 // ---------- notes ----------
 function startPlacing(){ if(!st.dur) return; vid.pause(); st.placing=true; screen.classList.add("placing"); toast("Click the spot on the video for your note."); }
