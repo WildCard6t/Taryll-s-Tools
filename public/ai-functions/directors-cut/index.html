@@ -2214,8 +2214,7 @@ function renderTw(){
         if(info && b.h>=30) name.append(el("small",null,info.sub));
         lb.append(el("span","chev",b.key?(open?"▾":"▸"):""), name); if(b.ct!=null) lb.append(el("span","ct",String(b.ct)));
         if(info) lb.title=`${b.label}: ${info.sub}.\nHow it fills: ${info.how}.${cols.length?"\nColours: "+info.cats.map(c=>CAT[c].label).join(", "):""}${b.key?"\nClick to fold or unfold.":""}`;
-        if(cols.length){ lb.style.borderRight=`3px solid ${cols[0]}`; d.style.boxShadow=`inset 0 0 0 0 transparent`; }
-        if(info && !b.ct && b.lv && b.label!=="Stages"){ const e=el("div","lempty",`Nothing here yet · ${info.how}`); d.append(e); }
+        if(cols.length) lb.style.borderRight=`5px solid ${cols[0]}`;   // the lane's colour: one bright stripe, nothing else inside the lane
         if(b.key){ lb.onclick=()=>{ TW.closed.has(b.key)?TW.closed.delete(b.key):TW.closed.add(b.key); renderTw(); }; }
         d.append(lb); } inner.append(d); }
     else if(b.k==="tick"){ const d=el("div","tick",b.text); pos(d,{x:b.x,y:b.y,h:b.h}); inner.append(d); }
@@ -2225,7 +2224,7 @@ function renderTw(){
     else if(b.k==="stage"){ const d=el("div","stg"+(b.proposed?" prop":"")); pos(d,b); d.style.background=b.col; d.title=`${b.name}: from ${b.sub}${b.why?"\n"+b.why:""}${b.ex?"\nEvidence: "+b.ex:""}${b.proposed?"\n(proposed by Claude, not yet approved)":""}`;
       d.append(el("b",null,b.name),el("span",null,b.sub)); inner.append(d); }
     else if(b.k==="tint"){ const d=el("div","tint"); pos(d,b); d.style.background=b.col; inner.append(d); }
-    else if(b.k==="stagesEmpty"){ const d=el("div","num",b.text); d.style.left=b.x+"px"; d.style.top=(b.y+7)+"px"; d.style.fontSize="12px"; inner.append(d); }
+    else if(b.k==="stagesEmpty"){ /* empty Stages lane stays clean; the toolbar says "Stages: none yet" */ }
     else if(b.k==="mark"){ const d=el("button","mk"); pos(d,{x:b.x-3,y:b.y,w:6,h:b.h}); d.style.background=b.col; d.title=`${b.cap.file||b.cap.id}\n${b.cap.clock} · ${(b.cap.reasons||[]).join(", ")}`; d.onclick=()=>openViewer(TW.caps.indexOf(b.cap)); inner.append(d); }
     else if(b.k==="binned"){ const d=el("div","binm"); pos(d,{x:b.x,y:b.y,h:b.h}); d.title=b.text; inner.append(d); }
     else if(b.k==="missing"){ const d=el("div","miss"); pos(d,{x:b.x,y:b.y,h:b.h}); d.title=b.text; inner.append(d); }
