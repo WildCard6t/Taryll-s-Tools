@@ -354,6 +354,27 @@ body{font-family:"Barlow",system-ui,sans-serif}
 .seg button{background:#151517;color:#727278;font:500 13px "Barlow",sans-serif}
 .seg button[aria-pressed="true"],.seg button[data-mode="hood"][aria-pressed="true"]{background:#262629;color:#e2e2e6;box-shadow:inset 0 -2px 0 #68b394}
 .tlwrap{background:#151517;border-color:#2c2c30}
+/* ---- Library window ---- */
+.lib{position:fixed;left:0;right:0;bottom:0;top:var(--sbh);z-index:30;background:#121214;overflow:auto;padding:18px max(18px,env(safe-area-inset-left,0px)) 24px;font:14px/1.45 "Barlow",system-ui,sans-serif;color:#b2b2b8}
+.lib .libhead{display:flex;gap:16px;align-items:flex-start;max-width:1400px;margin:0 auto 16px}
+.lib .dk{font:600 11px "Barlow",sans-serif;text-transform:uppercase;letter-spacing:.1em;color:#68b394}
+.lib h2{font:600 22px/1.2 "Barlow",sans-serif;color:#e2e2e6;margin:4px 0 6px}
+.lib .libsub{color:#8a8a90;max-width:80ch}
+.lib .libx{margin-left:auto;width:34px;height:34px;border-radius:50%;background:#1e1e21;border:1px solid #2c2c30;color:#e2e2e6;font-size:20px;line-height:1}
+.lib .libx:hover{border-color:#68b394}
+.lib .libgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:14px;max-width:1400px;margin:0 auto;align-items:start}
+.lib .libcard{background:#151517;border:1px solid #2c2c30;border-radius:6px;padding:14px 16px;display:grid;gap:10px}
+.lib h3{font:600 11px/1 "Barlow",sans-serif;text-transform:uppercase;letter-spacing:.1em;color:#a8a8ae;margin:0} .lib h3 .dim{color:#5e5e64;text-transform:none;letter-spacing:0;font-weight:500;margin-left:6px}
+.lib .libstate{font:500 15px "Barlow",sans-serif;color:#e2e2e6;display:flex;gap:8px;align-items:center}
+.lib .libstate i{width:9px;height:9px;border-radius:50%;background:#5e5e64;flex:none} .lib .libstate i.ok{background:#68b394} .lib .libstate i.warn{background:#c9925a}
+.lib .libmsg{color:#8a8a90;font-size:13px}
+.lib .btn{background:#1e1e21;border:1px solid #2c2c30;color:#d4d4d8;font:500 13.5px "Barlow",sans-serif;border-radius:5px;padding:7px 12px}
+.lib .btn:hover{border-color:#68b394;color:#fff} .lib .btn.primary{background:#68b394;border-color:#68b394;color:#0f1512;font-weight:600}
+.lib .libouts{display:grid;gap:8px} .lib .libouts .btn{text-align:left;display:grid;gap:2px} .lib .libouts small{color:#727278;font-weight:400;font-size:12px}
+.lib .libsite{display:grid;gap:2px;max-height:52vh;overflow:auto}
+.lib .lrow{display:grid;grid-template-columns:70px 1fr auto;gap:10px;align-items:center;padding:7px 8px;border-radius:5px;background:none;border:1px solid transparent;color:#b2b2b8;text-align:left;font:13px "Barlow",sans-serif}
+.lib .lrow:hover{background:#1e1e21;border-color:#2c2c30} .lib .lrow.cur{border-color:#34343a;background:#1a1a1d}
+.lib .lrow b{color:#e2e2e6;font:600 13px "JetBrains Mono",monospace} .lib .lrow .n{color:#727278;font-size:12px;white-space:nowrap}
 /* ---- Parse (the control rack: Plan, Recipe, Baseline, Chat, Notes; and Studio) in the Timeline look ---- */
 .rack,body.studio .side{background:#151517;border-color:#2c2c30;border-radius:6px}
 .tabs{border-bottom-color:#2c2c30;background:#1a1a1d;border-radius:6px 6px 0 0}
@@ -379,6 +400,22 @@ body.studio #studioBtn{background:#68b394;color:#0f1512;border-color:#68b394}
 @media (max-width:700px){.sbar .s2{padding-left:14px}.sbar .what{display:none}}
 </style>
 </head><body>
+<section class="lib" id="lib" hidden aria-label="Library">
+  <div class="libhead"><div><div class="dk">Step 4 of 5 · Library</div><h2>Where your data is kept</h2>
+    <div class="libsub">Videos never leave your PC. The pictures and their records live in two places: your PC folder (the main home) and a copy on the site, so Claude and your other devices can read them.</div></div>
+    <button class="libx" id="libClose" aria-label="Close" title="Close (Esc)">×</button></div>
+  <div class="libgrid">
+    <div class="libcard"><h3>On this PC</h3><div class="libstate" id="libPcState"></div><div class="libmsg" id="libPcMsg"></div>
+      <div class="row"><button class="btn primary" id="libPcPick">Choose PC folder…</button><button class="btn" id="libPcSync">Sync this game now</button></div></div>
+    <div class="libcard"><h3>On the site <span class="dim">copy for Claude and other devices</span></h3><div id="libSite" class="libsite"></div></div>
+    <div class="libcard"><h3>Take it out</h3>
+      <div class="libmsg">Files for this game, ready to keep or send.</div>
+      <div class="libouts"><button class="btn" id="libZip">Evidence ZIP<small>every picture in its folders, plus the custody log</small></button>
+      <button class="btn" id="libCsv">Evidence log (CSV)<small>chain of custody: time, SHA-256, who placed it</small></button>
+      <button class="btn" id="libRec">Record the overlay as a video<small>opens the Export tab on the player</small></button></div>
+      <div class="libmsg" id="libOutMsg"></div></div>
+  </div>
+</section>
 <nav class="sbar" id="sbar" aria-label="Director's Cut stages">
   <div class="s1"><a class="brand" href="/#ai-functions" title="Back to throw.tools">THROW.TOOLS<small>Director's Cut</small></a></div>
   <div class="s2"></div>
@@ -2609,7 +2646,7 @@ const STAGES=[
   ["import","Import","bring a recording in",[["video","Video",()=>{ setStudio(false); }],["add","+ Add new game",()=>{ setStudio(false); pickVideo(); }],["reopen","Reopen last video",()=>{ setStudio(false); $("#reopen").click(); }]]],
   ["parse","Parse","pull the information out of the footage",[["plan","Plan",()=>{ setStudio(false); showTab("plan"); }],["studio","Studio",()=>setStudio(true)],["recipe","Recipe",()=>showTab("recipe")],["baseline","Baseline",()=>showTab("cap")],["chat","Chat",()=>showTab("chat")],["notes","Notes",()=>showTab("notes")]]],
   ["manage","Manage","see and sort what was captured",[["timeline","Timeline",()=>openTimeline()],["room","Evidence room",()=>openRoom()],["games","Game history",()=>openGames()]]],
-  ["library","Library","where the data is kept",[["pc","PC folder",()=>$("#pcChip").click()],["export","Export",()=>{ setStudio(false); showTab("out"); }]]],
+  ["library","Library","where the data is kept",[["overview","Library",()=>openLibrary()],["export","Export",()=>{ setStudio(false); showTab("out"); }]]],
   ["analyse","Analyse","what the data says",[["data","Data",()=>{ setStudio(false); showTab("data"); }]]],
 ];
 let curStage=null, curSub=null;
@@ -2618,7 +2655,30 @@ function markStage(stage,sub){ curStage=stage; curSub=sub; const s1=$("#sbar .s1
   const S=STAGES.find(s=>s[0]===stage); s2.textContent=""; if(!S) return;
   for(const [k,label] of S[3]){ const b=el("button","sub"+(k===sub?" on":""),label); b.type="button"; b.onclick=()=>goStage(stage,k); s2.append(b); }
   s2.append(el("span","what",`${S[1]}: ${S[2]}`)); }
-function closeOverlays(){ closeViewer(); if(!$("#tw").hidden) $("#twClose").click(); if(!$("#room").hidden) $("#roomClose").click(); }
+function closeOverlays(){ closeViewer(); if(!$("#tw").hidden) $("#twClose").click(); if(!$("#room").hidden) $("#roomClose").click(); if(!$("#lib").hidden) closeLibrary(); }
+// ---------- Library: PC folder, the site copy and exports in one place ----------
+async function openLibrary(){ if(!online){ showKey(true); return; } $("#lib").hidden=false; document.body.style.overflow="hidden"; markStage("library","overview"); await libPc(); libSite(); }
+function closeLibrary(){ $("#lib").hidden=true; document.body.style.overflow=""; if(curStage==="library") markStage("import","video"); }
+async function libPc(){ const s=$("#libPcState"), m=$("#libPcMsg"); s.textContent=""; const dot=el("i");
+  if(!canDir){ s.append(dot,el("span",null,"This browser can't save to a PC folder")); m.textContent="Use Evidence ZIP below to get the same folders. Chrome or Edge on your PC can keep a folder in sync."; $("#libPcPick").hidden=$("#libPcSync").hidden=true; return; }
+  const h=await pcRoot(); $("#libPcSync").hidden=!h||!st.gid; $("#libPcPick").textContent=h?"Change PC folder…":"Choose PC folder…";
+  if(!h){ s.append(dot,el("span",null,"Not linked yet")); m.textContent="Pick a folder once (for example Documents\\AI\\Executive Director\\Roworld\\Evidence). Every game gets its own sub-folder, kept up to date as you capture."; return; }
+  const p=await h.queryPermission?.({mode:"readwrite"}); dot.className=p==="granted"?"ok":"warn"; s.append(dot,el("span",null,`${h.name}${st.gid?"\\"+st.gid:""}`));
+  m.textContent=p==="granted"?"Linked. New shots are saved here automatically.":"Linked, but the browser needs your OK again this visit: press Sync this game now."; }
+async function libSite(){ const box=$("#libSite"); box.replaceChildren(el("div","libmsg","Loading…"));
+  let games=[]; try{ games=(await api("games/summary")).games; }catch(e){ box.replaceChildren(el("div","libmsg","Couldn't load: "+e.message)); return; }
+  box.textContent=""; if(!games.length){ box.append(el("div","libmsg","Nothing on the site yet. Import a recording and capture to fill it.")); return; }
+  for(const g of games){ const r=el("button","lrow"+(g.game===st.gid?" cur":"")); r.type="button"; r.title="Open this game on the Timeline";
+    r.append(el("b",null,g.game), el("span",null,`${g.shots} pictures${g.binned?` · ${g.binned} in bin`:""} · ${g.moments} moments${g.skim?" · skimmed":""}`), el("span","n",g.lastActivity?new Date(g.lastActivity).toLocaleDateString():""));
+    r.onclick=async()=>{ closeLibrary(); if(g.game!==st.gid) await openGame(g.game); openTimeline(); }; box.append(r); } }
+$("#libClose").onclick=closeLibrary;
+$("#libPcPick").onclick=()=>{ showDirectoryPicker({id:"dcut-evidence",mode:"readwrite"}).then(async h=>{ await idb.set("evroot",h); pcChip(); await libPc(); if(st.gid){ $("#libPcMsg").textContent="Saving…"; await pcSync(true); $("#libPcMsg").textContent=$("#roomPcMsg").textContent; } })
+  .catch(e=>{ $("#libPcMsg").textContent=e?.name==="AbortError"?"No folder picked.":"Couldn't open the folder: "+e.message; }); };
+$("#libPcSync").onclick=async()=>{ $("#libPcMsg").textContent="Saving…"; await pcSync(true); pcChip(); await libPc(); const t=$("#roomPcMsg").textContent; if(t) $("#libPcMsg").textContent=t; };
+$("#libZip").onclick=()=>{ if(!st.gid) return toast("Open a game first."); $("#evZip").click(); $("#libOutMsg").textContent="Building the ZIP; it lands in your Downloads."; };
+$("#libCsv").onclick=()=>{ if(!st.gid) return toast("Open a game first."); $("#evCsv").click(); $("#libOutMsg").textContent="The CSV lands in your Downloads."; };
+$("#libRec").onclick=()=>goStage("library","export");
+addEventListener("keydown",e=>{ if(e.key==="Escape" && !$("#lib").hidden && $("#viewer").hidden) closeLibrary(); });
 function goStage(stage,sub){ const S=STAGES.find(s=>s[0]===stage); if(!S) return; const it=S[3].find(x=>x[0]===sub)||S[3][0];
   // Manage's screens are full windows of their own; everything else lives on the video page
   if(!(it[0]==="timeline" && !$("#tw").hidden)) closeOverlays(); markStage(stage,it[0]); it[2](); }
