@@ -237,6 +237,14 @@ body.dragging::after{content:"Drop the video to open it";position:fixed;inset:10
 .tw .tbtn{background:var(--e-row);border:1px solid var(--e-line);color:var(--e-text);border-radius:5px;padding:4px 10px;font:500 12.5px "Barlow",sans-serif;text-align:left;margin:4px 0 0 22px}
 .tw .tbtn.pri{background:var(--e-mint);border-color:var(--e-mint);color:#0f1512}
 .tw .tn.bin{margin-top:10px}
+.tw .twrng{position:relative;width:240px;height:18px;border-radius:9px;background:#1c1c20;border:1px solid var(--e-line);cursor:pointer;touch-action:none;flex:none}
+.tw .twrng .sel{position:absolute;top:3px;bottom:3px;background:rgba(104,179,148,.28);border-radius:5px;cursor:grab}
+.tw .twrng .h{position:absolute;top:50%;width:12px;height:12px;margin:-6px 0 0 -6px;border-radius:50%;background:var(--e-mint);box-shadow:0 0 0 2px #121214;cursor:ew-resize}
+.tw .twrng .h:hover{transform:scale(1.2)}
+.tw .tkey{margin-top:16px;padding-top:10px;border-top:1px solid var(--e-line);display:grid;gap:5px;font-size:11.5px;color:var(--e-dim)}
+.tw .tkh{font:700 11px "Barlow",sans-serif;text-transform:uppercase;letter-spacing:.08em;color:#a8a8ae} .tw .tkr{display:flex;gap:7px;align-items:center}
+.tw .twgame{color:var(--e-dim);font-size:12.5px;display:flex;gap:6px;align-items:center}
+.tw .twgame select{background:var(--e-row);border:1px solid var(--e-line);color:#e2e2e6;border-radius:5px;padding:3px 6px;font:500 13px "Barlow",sans-serif}
 /* overview strip */
 .tw .twov{position:relative;padding-bottom:2px;cursor:grab;user-select:none}
 .tw #twOvC{width:100%;height:36px;display:block;background:var(--e-row);border-radius:4px}
@@ -515,7 +523,7 @@ body.dragging::after{content:"Drop the video to open it";position:fixed;inset:10
  <div class="twframe">
   <div class="twhead"><span class="twbrand">THROW.TOOLS</span>
     <nav class="twtabs"><button class="on" type="button" data-tw="timeline">Timeline</button><button type="button" data-tw="room">Evidence room</button><button type="button" data-tw="studio">Studio</button><button type="button" data-tw="data">Data</button><button type="button" data-tw="games">Game history</button></nav>
-    <span class="sp"></span><span class="twinfo" id="twInfo"></span><button class="twbtn" id="twExport" title="The whole timeline as one picture (Downloads), also saved for Claude">Export</button><button class="twicon" id="twClose" title="Close (Esc)" aria-label="Close">✕</button></div>
+    <span class="sp"></span><label class="twgame">Game <select id="twGame" aria-label="Select game"></select></label><span class="twinfo" id="twInfo"></span><button class="twbtn" id="twExport" title="The whole timeline as one picture (Downloads), also saved for Claude">Export</button><button class="twicon" id="twClose" title="Close (Esc)" aria-label="Close">✕</button></div>
   <div class="twtools">
     <button class="twicon" id="twPlay" title="Play: move the playhead through the game (Space)" aria-label="Play">▶</button>
     <button class="twicon" id="twStop" title="Stop and go back to the start" aria-label="Stop">■</button>
@@ -527,7 +535,7 @@ body.dragging::after{content:"Drop the video to open it";position:fixed;inset:10
     <button class="twicon" id="twOut" title="Zoom out" aria-label="Zoom out">⊖</button>
     <button class="twicon" id="twFitB" title="Fit: the whole game" aria-label="Fit">⤢</button>
     <button class="twicon" id="twJump" title="Jump to the playhead" aria-label="Jump to playhead">⌖</button>
-    <span class="twlbl">Fit</span><input type="range" id="twZoom" min="0" max="1000" value="0" aria-label="Zoom"><span class="twinfo" id="twRange"></span>
+    <div class="twrng" id="twZoom" role="group" aria-label="View range" title="Drag either end to set where the view starts and ends. Drag the middle to slide it. Click the track to jump there."><div class="sel"></div><b class="h a" aria-label="Start of view"></b><b class="h b" aria-label="End of view"></b></div><span class="twinfo" id="twRange"></span>
   </div>
   <div class="twmain">
     <aside class="twtree" id="twTree" aria-label="Lanes"></aside>
@@ -543,7 +551,7 @@ body.dragging::after{content:"Drop the video to open it";position:fixed;inset:10
     </section>
     <aside class="twinsp" id="twInsp" aria-label="Inspector"></aside>
   </div>
-  <div class="twstatus"><span id="twStatus"></span><span class="sp"></span><input type="range" id="twZoom2" min="0" max="1000" value="0" aria-label="Zoom"></div>
+  <div class="twstatus"><span id="twStatus"></span><span class="sp"></span><div class="twrng" id="twZoom2" role="group" aria-label="View range" title="Drag either end to set where the view starts and ends. Drag the middle to slide it."><div class="sel"></div><b class="h a" aria-label="Start of view"></b><b class="h b" aria-label="End of view"></b></div></div>
  </div>
 </div>
 <div class="viewer" id="viewer" hidden role="dialog" aria-modal="true" aria-label="Screenshot viewer">
@@ -2129,9 +2137,13 @@ async function openTimeline(){
   TW.pps=Math.min(TW.max,Math.max(TW.fit, vw/120, 46/(Math.max(TW.dt,5)*0.95)));   // open on about two minutes around the playhead, pictures readable
   $("#twInfo").textContent=`${st.gid} · ${ft(TW.dur)} · ${TW.caps.length} pictures`;
   $("#twCapture").disabled=!vid.getAttribute("src")||st.still; $("#twCapture").title=$("#twCapture").disabled?"Capture now needs the video open (reopen it first)":"Capture now: a screenshot at the playhead, filed in 4_manual (key C)";
-  renderTree(); renderTw(); twScrollTo(TW.playT); syncZoom(); twStatus(); drawOverview();
+  renderTree(); renderTw(); twScrollTo(TW.playT); syncZoom(); twStatus(); drawOverview(); fillGamePicker();
   const near=nearestCap(TW.playT); if(near) twSelect(near,false); else renderInspEmpty();
 }
+// Select game: switch the Timeline to any saved game; its record opens without loading the video
+async function fillGamePicker(){ const sel=$("#twGame"); let games=[]; try{ games=(await api("games")).games; }catch{}
+  sel.textContent=""; for(const g of games){ const o=el("option",null,g); o.value=g; sel.append(o); } if(!games.includes(st.gid)){ const o=el("option",null,st.gid); o.value=st.gid; sel.append(o); } sel.value=st.gid; }
+$("#twGame").onchange=async e=>{ const g=e.target.value; if(!g||g===st.gid) return; twPlayStop(); toast(`Opening ${g}…`); await openGame(g); await openTimeline(); };
 const nearestCap=(t,list=TW.caps)=>list.reduce((b,c)=>!b||Math.abs(c.t-t)<Math.abs(b.t-t)?c:b,null);
 
 // ---------- left tree ----------
@@ -2164,11 +2176,15 @@ function renderTree(){
       no.onclick=async()=>{ if(!confirm("Dismiss Claude's proposed stages?")) return; await api(`stages/${encodeURIComponent(st.gid)}`,{method:"DELETE"}); TW.stages={stages:[],status:"dismissed"}; renderTree(); renderTw(); };
       w.append(ok,no); }
     box.append(w); }
+  // plain-language key
+  const key=el("div","tkey"); key.append(el("div","tkh","How to read it"));
+  for(const [c,txt] of [["#68b394","mint line = the playhead (click the ruler to move it)"],["#b5524f","red tick = a sweep time never captured"],["#5e5e64","grey tick = that sweep is in the bin"],["#b49a6c","gold line = a stopped run carried on (stitch)"],["#8d87a8","dashed stage = proposed by Claude, solid = approved"],["#60a0aa","overview strip: brighter = more pictures"]]){ const r=el("div","tkr"); const i=el("i","ldot"); i.style.background=c; r.append(i,el("span",null,txt)); key.append(r); }
   // the bin
   const bin=st.binned||[]; box.append(node("g0 bin",[el("span","chev","▾"),el("span",null,`In the bin (${bin.length})`)]));
   if(bin.length){ const rb=el("button","tbtn","Restore all"); rb.onclick=async()=>{ if(!confirm(`Restore all ${bin.length} shots from the bin?`)) return;
       for(let i=0;i<bin.length;i+=40) await api(`recyclemany/${encodeURIComponent(st.gid)}`,{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({ids:bin.slice(i,i+40).map(c=>c.id),restore:true})});
       toast(`Restored ${bin.length} shots.`); await load(); openTimeline(); }; box.append(rb); }
+  box.append(key);
 }
 function flashLane(label){ const d=document.querySelector(`#twInner .twband[data-lane="${CSS.escape(label)}"]`); if(!d) return; d.classList.add("flash"); setTimeout(()=>d.classList.remove("flash"),900); }
 
@@ -2262,7 +2278,7 @@ function twScrollTo(t){ const sc=$("#twScroll"); sc.scrollLeft=Math.max(0,TW.lay
 const visRange=()=>{ const sc=$("#twScroll"), L=TW.lay?.L||14; return [Math.max(0,(sc.scrollLeft-L)/TW.pps), Math.min(TW.dur,(sc.scrollLeft+sc.clientWidth-L)/TW.pps)]; };
 function twStatus(){ if(!TW.lay) return; const [a,b]=visRange(), n=TW.caps.filter(c=>c.t>=a&&c.t<=b).length;
   const sw=TW.caps.filter(c=>isSweep(c)&&c.t>=a&&c.t<=b).map(c=>c.t); let gaps=0; for(let t=Math.ceil(a/TW.sweepDt)*TW.sweepDt;t<=b;t+=TW.sweepDt) if(!sw.some(s=>Math.abs(s-t)<TW.sweepDt*0.4)) gaps++;
-  $("#twRange").textContent=`Range ${ft(a)} to ${ft(b)} · ${Math.round(b-a)} s`;
+  $("#twRange").textContent=`Range ${ft(a)} to ${ft(b)} · ${Math.round(b-a)} s`; syncZoom();
   $("#twStatus").textContent=`Range ${ft(a)} to ${ft(b)} · ${Math.round(b-a)} s · ${n} pictures in view · gaps: ${gaps?gaps+" missing sweep"+(gaps>1?"s":""):"none in this range"}`; drawOverview(); }
 
 // ---------- overview: density of the whole game, the visible range as a draggable box, runs as thin bars ----------
@@ -2326,13 +2342,34 @@ async function twLoad(b,show){
 }
 
 // ---------- zoom ----------
-const zoomVal=()=>Math.round(1000*Math.log(TW.pps/TW.fit)/Math.log(TW.max/TW.fit||2));
-function syncZoom(){ const v=zoomVal(); $("#twZoom").value=v; $("#twZoom2").value=v; }
+// range bar: two handles = where the view starts and ends (their distance is the zoom), the bar between slides the view
+function syncZoom(){ if(!TW.dur||!TW.lay) return; const [a,b]=visRange();
+  for(const id of ["#twZoom","#twZoom2"]){ const r=$(id); const pa=a/TW.dur*100, pb=b/TW.dur*100;
+    r.querySelector(".a").style.left=pa+"%"; r.querySelector(".b").style.left=pb+"%"; const s=r.querySelector(".sel"); s.style.left=pa+"%"; s.style.width=Math.max(0,pb-pa)+"%"; } }
+function setTwRange(a,b){ const sc=$("#twScroll"), L=TW.lay?.L||14;
+  TW.pps=Math.min(TW.max,Math.max(TW.fit, sc.clientWidth/Math.max(0.05,b-a))); renderTw(); sc.scrollLeft=Math.max(0,L+a*TW.pps); twStatus(); }
+for(const id of ["#twZoom","#twZoom2"]){ const r=$(id); let drag=null, raf=0, want=null;
+  const toT=e=>{ const k=r.getBoundingClientRect(); return Math.max(0,Math.min(TW.dur,(e.clientX-k.left)/k.width*TW.dur)); };
+  const apply=()=>{ raf=0; if(want) setTwRange(...want); };
+  r.addEventListener("pointerdown",e=>{ if(!TW.dur) return; e.preventDefault(); try{ r.setPointerCapture(e.pointerId); }catch{} const [a,b]=visRange(), t=toT(e);
+    const near=(x)=>Math.abs((x-t)/TW.dur*r.getBoundingClientRect().width)<9;
+    if(e.target.classList.contains("a")||(!e.target.classList.contains("b")&&near(a)&&!near(b))) drag={k:"a",b};
+    else if(e.target.classList.contains("b")||near(b)) drag={k:"b",a};
+    else if(t>a&&t<b) drag={k:"m",off:t-a,span:b-a};
+    else { drag={k:"m",off:(b-a)/2,span:b-a}; move(t); } });
+  function move(t){ const min=$("#twScroll").clientWidth/TW.max; let a,b;
+    if(drag.k==="a"){ b=drag.b; a=Math.max(0,Math.min(t,b-min)); }
+    else if(drag.k==="b"){ a=drag.a; b=Math.min(TW.dur,Math.max(t,a+min)); }
+    else { a=Math.max(0,Math.min(TW.dur-drag.span,t-drag.off)); b=a+drag.span; }
+    want=[a,b]; if(!raf) raf=requestAnimationFrame(apply); }
+  r.addEventListener("pointermove",e=>{ if(drag) move(toT(e)); });
+  r.addEventListener("pointerup",()=>{ drag=null; });
+  r.addEventListener("pointercancel",()=>{ drag=null; }); }
 function setTwZoom(pps, anchorX){
   const sc=$("#twScroll"), ax=anchorX??sc.clientWidth/2, tAt=(sc.scrollLeft+ax-14)/TW.pps;
   TW.pps=Math.min(TW.max,Math.max(TW.fit,pps)); syncZoom(); renderTw(); sc.scrollLeft=Math.max(0,tAt*TW.pps+14-ax); twStatus();
 }
-for(const id of ["#twZoom","#twZoom2"]) $(id).oninput=e=>setTwZoom(TW.fit*Math.pow(TW.max/TW.fit,+e.target.value/1000));
+
 
 // ---------- export: the same layout drawn as one picture (Downloads + a copy on the site for Claude) ----------
 async function exportTimelinePicture(){
