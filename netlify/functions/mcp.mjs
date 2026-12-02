@@ -7,7 +7,7 @@ import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/
 import { z } from "zod";
 import { GAME_RE, ID_RE, keyOk, listGames, listCaptures, getImage, getAnnotations, saveAnnotations,
   listItems, getItem, saveItem, getPlan, getProfile, getSkimIndex, putJSON, getBin, listKeys, savePlanMerged } from "../lib/store.mjs";
-import { listEvidence, toCSV, getEvidenceFile, upgradeGame, isUpgraded, sha256, buildTree, buildTally, getReadings, saveReadings } from "../lib/evidence.mjs";
+import { listEvidence, toCSV, getEvidenceFile, upgradeGame, isUpgraded, sha256, buildTree, buildTally, getReadings, saveReadings, gameHistory } from "../lib/evidence.mjs";
 
 const text = (v) => ({ content: [{ type: "text", text: typeof v === "string" ? v : JSON.stringify(v, null, 1) }] });
 const game = z.string().regex(GAME_RE).describe("Game folder name, e.g. G02");
@@ -213,6 +213,11 @@ function buildServer() {
           builds: d.moments.byCategory.build || 0, readings: d.readings.length, good: d.verdicts.good, costly: d.verdicts.costly }); }
       const total = rows.reduce((t, r) => { for (const k of Object.keys(r)) if (k !== "game") t[k] = (t[k] || 0) + r[k]; return t; }, {});
       return text({ format: "games-rollup/1", games: rows, total }); });
+
+  server.tool("get_game_history",
+    "Director's Cut: every game, newest activity first, as shown in Terrell's Game history window: shots kept and in the bin, moments, video length, " +
+    "whether it has a skim, the source video file name, last activity, and the last run's verdict and how far it got. Start here to find a game. Read-only.",
+    {}, async () => text({ games: await gameHistory() }));
 
   server.tool("get_run_reports",
     "Director's Cut: the run reports for a game, newest first. After every baseline protocol run and every Approve & collect, the page writes a plain-language summary " +

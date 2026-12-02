@@ -3,7 +3,7 @@ import { GAME_RE, ID_RE, KINDS, keyOk, listGames, listCaptures, saveCapture, get
   getAnnotations, saveAnnotations, listItems, saveItem, deleteItem,
   getPlan, getProfile, getSkimIndex, putJSON, putBin, getBin, savePlanMerged, getJSON } from "../lib/store.mjs";
 import { assignExhibit, recordCapture, recordCrop, recordSkim, recordHud, listEvidence, toCSV, getEvidenceFile,
-  upgradeGame, isUpgraded, getRecord, setRecycled, buildTree, buildTally, getReadings } from "../lib/evidence.mjs";
+  upgradeGame, isUpgraded, getRecord, setRecycled, buildTree, buildTally, getReadings, gameHistory } from "../lib/evidence.mjs";
 
 const json = (data, status = 200) => new Response(JSON.stringify(data), { status, headers: { "content-type": "application/json", "cache-control": "no-store" } });
 const bad = (msg, status = 400) => json({ error: msg }, status);
@@ -20,6 +20,7 @@ export default async (req) => {
   const m = req.method;
   try {
     if (route === "ping") return json({ ok: true });
+    if (route === "games" && m === "GET" && game === "summary") return json({ games: await gameHistory() });   // Game history: one line per game
     if (route === "games" && m === "GET") return json({ games: await listGames() });
 
     if (route === "captures" && game) {

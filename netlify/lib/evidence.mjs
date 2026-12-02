@@ -11,7 +11,7 @@
 //   custody/<game>/<seq>_<rg>   chain-of-custody record for one file (see RECORD_FIELDS)
 //   evstate/<game>              {upgradedAt}: the one-time numbering of older items is finished
 import { createHash } from "node:crypto";
-import { store, listCaptures, getSkimIndex, getJSON } from "./store.mjs";
+import { store, listCaptures, getSkimIndex, getJSON, listGames, listItems } from "./store.mjs";
 
 export const RECORDS_VERSION = "records/1";
 const pad = (n) => String(n).padStart(4, "0");
@@ -284,6 +284,20 @@ export function buildTally(game, caps, plan, readings, ann) {
       captures: count(ms.filter((m) => m.category === "capture"), (m) => `${m.direction || "?"} ${m.what || "?"}`), sea: count(ms.filter((m) => m.category === "sea"), (m) => m.seaKind || "other") },
     verdicts: { good: notes.filter((n) => n.kind === "good").length, costly: notes.filter((n) => n.kind === "bad").length },
     buildAfter: ba, builds, decisions, readings };
+}
+
+// Game history: one line per game (page's Game history window and Claude's get_game_history read the same thing)
+export async function gameHistory() {
+  const out = [];
+  for (const g of await listGames()) {
+    const [caps, skim, plan, runs] = await Promise.all([listCaptures(g), getSkimIndex(g), getJSON(`plan/${g}`), listItems(g, "runs")]);
+    const live = caps.filter((c) => !c.recycled), lastRun = runs[runs.length - 1] || null;
+    out.push({ game: g, shots: live.length, binned: caps.length - live.length, moments: (plan?.moments || []).length,
+      duration: +Math.max(skim?.duration || 0, ...caps.map((c) => +c.t || 0), 0).toFixed(1), skim: !!skim, cover: live[Math.floor(live.length / 3)]?.id || null,
+      source: live.find((c) => c.source)?.source || "", lastActivity: caps.map((c) => c.savedAt || "").sort().pop() || "",
+      lastRun: lastRun ? { run: lastRun.run, verdict: lastRun.verdict, complete: !!lastRun.complete, covered: lastRun.covered || null } : null });
+  }
+  return out.sort((a, b) => String(b.lastActivity).localeCompare(String(a.lastActivity)));
 }
 
 // Recycle bin: a screenshot is hidden, never erased. Its exhibit number stays retired with it, its custody records
