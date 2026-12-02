@@ -184,3 +184,30 @@ export async function saveReviewDoc(game, c, by = "Claude", run) {
     run: run && typeof run === "object" ? { model: clip(run.model, 40), inputTokens: +run.inputTokens || 0, outputTokens: +run.outputTokens || 0, costUsd: +run.costUsd || 0 } : undefined });
 }
 export async function getReview(game) { const r = await getJSON(`review/${game}`); return r && Array.isArray(r.findings) ? r : null; }
+
+// ---------- Find: moments of one lane's kind, proposed for Terrell to keep or drop (connector tool AND "Run with Claude") ----------
+export const FOUND_CATS = ["decision", "outcome", "threat", "opportunity", "check", "build", "capture", "sea"];
+const nrm = (v) => Math.min(1, Math.max(0, +v));
+export async function proposeFound(game, cats, body, by = "Claude") {
+  const allowed = (Array.isArray(cats) ? cats : [cats]).filter((c) => FOUND_CATS.includes(c)); if (!allowed.length) throw new Error("Unknown lane");
+  const list = Array.isArray(body?.moments) ? body.moments : []; if (!list.length) throw new Error("No moments in the answer");
+  const idx = await getSkimIndex(game), dur = +idx?.duration || 0, plan = (await getPlan(game)) || { moments: [], status: "draft" };
+  const keep = (plan.moments || []).filter((m) => !(allowed.includes(m.category) && m.by === "claude" && !m.locked && !m.approved && !m.track));
+  const used = new Set(keep.map((m) => m.id)), stamp = Date.now().toString(36), refs = {};
+  const add = list.slice(0, 60).map((m, i) => {
+    const t = +m?.t; if (!Number.isFinite(t) || t < 0 || (dur && t > dur + 1)) return null;
+    const category = allowed.includes(m?.category) ? m.category : allowed.length === 1 ? allowed[0] : null; if (!category) return null;
+    let id = ID_RE.test(m?.id || "") && !used.has(m.id) ? m.id : `fd_${stamp}_${i}`; used.add(id); if (m?.ref) refs[String(m.ref)] = id;
+    const o = { id, t: +t.toFixed(2), category, priority: [1, 2, 3, 4].includes(+m?.priority) ? +m.priority : 2, reason: clip(m?.reason, 200), by: "claude", proposed: true, _pw: m?.pairWith ? String(m.pairWith) : null };
+    if (Number.isFinite(+m?.x) && Number.isFinite(+m?.y) && m.x !== null && m.y !== null) { o.x = +nrm(m.x).toFixed(3); o.y = +nrm(m.y).toFixed(3); }
+    if (["city", "port", "factory", "other"].includes(m?.buildType)) o.buildType = m.buildType;
+    if (["me", "neighbour"].includes(m?.owner)) o.owner = m.owner;
+    if (m?.ownerName) o.ownerName = clip(m.ownerName, 60); if (m?.what) o.what = clip(m.what, 40); if (m?.party) o.party = clip(m.party, 60);
+    if (["gained", "lost"].includes(m?.direction)) o.direction = m.direction; if (["warship", "landing", "trade arrival", "other"].includes(m?.seaKind)) o.seaKind = m.seaKind;
+    return o; }).filter(Boolean);
+  if (!add.length) throw new Error("No usable moments in the answer");
+  for (const o of add) { if (o._pw && refs[o._pw]) o.pair = refs[o._pw]; delete o._pw; }
+  const search = { ...(plan.search || {}) }; for (const c of allowed) search[c] = { at: new Date().toISOString(), found: add.filter((m) => m.category === c).length, note: clip(body?.note, 300) };
+  await putJSON(`plan/${game}`, { ...plan, moments: [...keep, ...add].sort((a, b) => a.t - b.t), lastEditBy: by, search });
+  return { proposed: add.length, otherMomentsKept: keep.length };
+}

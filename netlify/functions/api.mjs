@@ -1,7 +1,7 @@
 // Web API used by the tool pages. Every call needs the header  x-tools-key: <TOOLS_KEY>.
 import { GAME_RE, ID_RE, KINDS, keyOk, listGames, listCaptures, saveCapture, getImage,
   getAnnotations, saveAnnotations, listItems, saveItem, deleteItem,
-  getPlan, getProfile, getSkimIndex, putJSON, putBin, getBin, savePlanMerged, getJSON, listKeys, saveOrientation, getOrientation, getProfileProposal, saveTracking, getTracking, cleanReview, saveReviewDoc, getReview } from "../lib/store.mjs";
+  getPlan, getProfile, getSkimIndex, putJSON, putBin, getBin, savePlanMerged, getJSON, listKeys, saveOrientation, getOrientation, getProfileProposal, saveTracking, getTracking, cleanReview, saveReviewDoc, getReview, proposeFound } from "../lib/store.mjs";
 import { assignExhibit, recordCapture, recordCrop, recordSkim, recordHud, listEvidence, toCSV, getEvidenceFile,
   upgradeGame, isUpgraded, getRecord, setRecycled, buildTree, buildTally, getReadings, saveReadings, gameHistory } from "../lib/evidence.mjs";
 
@@ -161,6 +161,9 @@ export default async (req) => {
       if (m === "PUT") { let body; try { body = await req.json(); } catch { return bad("Expected JSON"); }
         try { return json({ ok: true, ...(await saveTracking(game, body, "Claude (run from the page)")) }); } catch (e) { return bad(String(e.message || e)); } }
     }
+    // ---- Find: moments of one lane's kind, proposed for keep or drop ----
+    if (route === "found" && game && m === "PUT") { let body; try { body = await req.json(); } catch { return bad("Expected JSON"); }
+      try { return json({ ok: true, ...(await proposeFound(game, body?.cats, body, "Claude (run from the page)")) }); } catch (e) { return bad(String(e.message || e)); } }
     // ---- Review: what the baseline caught (findings, readings, capture windows for wave 2) ----
     if (route === "review" && game) {
       if (m === "GET") return json({ review: await getReview(game) });

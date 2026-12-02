@@ -328,6 +328,7 @@ body.dragging::after{content:"Drop the video to open it";position:fixed;inset:10
 .tw .tpback{width:100%;text-align:left}
 .tw #tpTrack textarea{width:100%;box-sizing:border-box;min-height:64px;background:#1a1a1d;border:1px solid var(--e-line);border-radius:5px;padding:7px 8px;color:#d4d4d8;font:13.5px "Barlow",sans-serif;resize:vertical} .tw #tpTrack textarea:focus{border-color:#68b394;outline:none}
 .tw .tprun0{display:flex;gap:6px;flex-wrap:wrap}
+.tw .lcount{background:#2a2418;border:1px solid #d9b36c;color:#d9b36c;border-radius:4px;font:600 11px "JetBrains Mono",monospace;padding:0 6px;cursor:pointer}
 .tw .tpfind{display:grid;gap:4px} .tw .tpfi{font-size:12.5px;color:#8a8a90;line-height:1.35} .tw .tpfi b{color:#d4d4d8;font-weight:600}
 .tw .tprun{display:flex;gap:6px;flex-wrap:wrap;margin:2px 0 4px 26px}
 .tw .tpbtn2{background:none;border:1px solid var(--e-line);color:#a8a8ae;border-radius:5px;padding:5px 9px;font:500 12.5px "Barlow",sans-serif;cursor:pointer} .tw .tpbtn2:hover{border-color:#68b394;color:#fff}
@@ -2380,9 +2381,10 @@ function renderTree(){
   if(picsOpen) for(const [label] of BANDS){ const info=LANE_INFO[label], cols=laneCols(label), n=capsIn(label).length, folded=TW.closed.has("l:"+label);
     const r=el("div","tlane"+(TW.selLane===label?" sel":"")+(folded?" folded":"")); r.style.setProperty("--lc",cols[0]||"#777");
     const top=el("div","tl1"); for(const c of cols){ const d=el("i","ldot"); d.style.background=c; top.append(d); } top.append(el("span","nm",label));
-    if(LANE_FIND[label]){ const pc=(st.plan?.moments||[]).filter(m=>m.category===LANE_FIND[label].cat&&m.proposed&&!m.approved).length;
-      const fb=el("button","lfind",pc?`⌕ ${pc}?`:"⌕ Find"); fb.type="button"; fb.title=pc?`${pc} proposed by Claude (dashed on the row). Click to check for new ones.`:`Ask Claude to search the footage for ${label.toLowerCase()} moments. Copies a prompt; its finds come back dashed on this row for you to keep or drop.`;
-      fb.onclick=e=>{ e.stopPropagation(); pc?laneFindCheck(false):laneFind(label); }; fb.ondblclick=e=>e.stopPropagation(); top.append(fb); }
+    if(LANE_FIND[label]){ const pc=laneProps(label).length;
+      if(pc){ const cnt=el("button","lcount",`${pc}?`); cnt.type="button"; cnt.title=`${pc} proposed by Claude, dashed on the row. Click to jump to the first one.`; cnt.onclick=e=>{ e.stopPropagation(); const m=laneProps(label)[0]; setPlayhead(m.t,true); twSelectMoment(m); }; cnt.ondblclick=e=>e.stopPropagation(); top.append(cnt); }
+      const fb=el("button","lfind","⌕ Find"); fb.type="button"; fb.title=`Ask Claude to search the footage for ${label.toLowerCase()} moments. You see the cost first. What it finds shows dashed on this row for you to keep or drop.`;
+      fb.onclick=e=>{ e.stopPropagation(); claudeRun(laneSpec(label)); }; fb.ondblclick=e=>e.stopPropagation(); top.append(fb); }
     top.append(el("span","ct",String(n)));
     r.append(top,el("div","tl2",info.sub)); r.title=`${label}: ${info.sub}.\nHow it fills: ${info.how}.${orientLines(label)}\nClick: show this lane. Double-click: fold or unfold it.`;
     r.onclick=()=>{ TW.selLane=label; renderTree(); const y=TW.laneTop[label]; if(y!=null) $("#twScroll").scrollTo({top:Math.max(0,y-60),behavior:"smooth"}); flashLane(label); };
@@ -2576,14 +2578,43 @@ function twSelectMoment(m){
   const vb=el("button","lnk","▶  show in the video"); vb.onclick=()=>{ $("#twClose").click(); vid.currentTime=m.t; vid.pause(); draw(); }; row.append(vb); box.append(row);
   setPlayhead(m.t,false);
 }
-// lane search (prototype: Build). Find copies a prompt for Claude; its finds appear dashed on the lane when you come back to this window
-const LANE_FIND={ "Build":{cat:"build",ask:g=>`Find the builds in ${g} in Director's Cut (throw.tools): every building placed (city, port, factory or other), mine or a neighbour's. Use get_skim, get_timeline_picture and get_game_data, and only report what the footage shows. Send them with propose_moments (category build), each with the video time, buildType, owner, x,y on screen and a one-line reason saying what you saw. Don't take any pictures.`} };
-async function laneFind(label){ const f=LANE_FIND[label]; if(!f||!st.gid) return; const txt=f.ask(st.gid); TW.findWait=f.cat;
-  try{ await navigator.clipboard.writeText(txt); toast(`Prompt copied. Paste it into Claude; what it finds shows dashed on the ${label} row when you come back here.`); }catch{ prompt("Copy this into Claude:",txt); } }
+// ---------- Find on every lane that Claude can fill: it searches the footage for that kind of moment; finds show dashed on the lane ----------
+const LANE_FIND={
+  "Decision · Outcome":{cats:["decision","outcome"],what:"the decisions I make (clicks, attacks, sending troops, building choices) and the outcome of each. Give every moment a short ref, and on each decision set pairWith to the ref of its outcome."},
+  "Threat · Opportunity · Gauge":{cats:["threat","opportunity","check"],what:"threats to me, opportunities I could use, and moments worth a gauge check (reading troops, max, gold, land %)"},
+  "Build":{cats:["build"],what:"every building placed (city, port, factory or other), mine or a neighbour's, with where it is on screen (x and y as 0 to 1)"},
+  "Capture · Sea":{cats:["capture","sea"],what:"buildings or ships gained or lost (what, direction gained or lost, party = from or to whom) and sea activity (warships, troop landings, trade ships arriving; seaKind)"}};
+const laneProps=label=>{ const f=LANE_FIND[label]; return f?(st.plan?.moments||[]).filter(m=>f.cats.includes(m.category)&&m.proposed&&!m.approved):[]; };
+const findSystem=(label,f)=>`You are helping find moments in one recorded game for Director's Cut, a tool that files screenshots as evidence. You are shown "skim" contact sheets: one small frame per second of the whole game, the video time printed on each small picture. Find the moments of ONE kind: ${f.what}.
+Reply with ONE JSON object and nothing else (no prose, no markdown fence):
+{"moments":[{"t":seconds as a number,"category":"${f.cats.join("|")}","priority":1 to 4 (1 = most important),"reason":"what you saw and where on screen","ref":"short ref","pairWith":"ref of the linked moment","x":0 to 1,"y":0 to 1,"buildType":"city|port|factory|other","owner":"me|neighbour","ownerName":"...","what":"...","direction":"gained|lost","party":"...","seaKind":"warship|landing|trade arrival|other"}],"note":"anything the person should know"}
+Rules: only moments the sheets show, never invent; t from the sheet times; category must be one of ${f.cats.join(", ")}; leave out fields that do not apply; at most 60 moments, the most important first if there are more.`;
+async function findPrepare(label,prog,signal){ const f=LANE_FIND[label], sk=st.skim; if(!sk?.sheets) throw new Error("Run the skim first (Parse › Plan › Run skim). Claude reads the skim sheets.");
+  const type=st.plan?.gameType||"roworld", brief=(st.plan?.brief||"").trim(); let profile=null; try{ profile=(await api(`profile/${encodeURIComponent(type)}`)).profile; }catch{}
+  const MAXS=60, all=[...Array(sk.sheets).keys()], pick=all.length>MAXS?Array.from({length:MAXS},(_,i)=>all[Math.floor(i*all.length/MAXS)]):all, per=sk.perSheet/(sk.fps||1), sheets=[]; let imgTok=0;
+  for(let i=0;i<pick.length;i++){ if(signal.aborted) throw new Error("cancelled"); prog(`Getting skim sheet ${i+1} of ${pick.length}…`);
+    const blob=await (await api(`skimimg/${encodeURIComponent(st.gid)}/${pick[i]}`)).blob(); imgTok+=await imgTokens(blob); sheets.push({n:pick[i],b64:await blobB64(blob)}); }
+  if(st.orientFor!==st.gid) await loadOrient(); const o=st.orient, here=(o?.trackables||[]).filter(t=>f.cats.includes(t.lane));
+  const otxt=o?`Earlier orientation: ${o.summary}\nKnown things of this kind: ${here.length?here.map(t=>`${t.name} (${t.where||t.region||"?"}${t.cue?"; "+t.cue:""})`).join("; "):"none listed"}`.slice(0,3000):"(no earlier orientation)";
+  const ptxt=profile?JSON.stringify({regions:profile.regions,moments:profile.moments}).slice(0,4000):"(no profile saved for this game type yet)";
+  const intro=`Game ${st.gid}, type ${type}. Video length ${ft(sk.duration||st.dur||0)}.\nLane: ${label}.\n${brief?"The person's brief: "+brief+"\n":""}${otxt}\nProfile: ${ptxt}\nThe sheets follow in video order.`;
+  const content=[{type:"text",text:intro}], cols=sk.cols||6, rows=sk.rows||5;
+  for(const s of sheets) content.push({type:"text",text:`Sheet ${s.n}: video ${ft(s.n*per)} to ${ft(Math.min(sk.duration||1e9,(s.n+1)*per))}. ${cols} across, ${rows} down, read left to right then top to bottom.`},{type:"image",source:{type:"base64",media_type:"image/jpeg",data:s.b64}});
+  content.push({type:"text",text:"Now write the JSON object."});
+  const system=findSystem(label,f), txtTok=Math.ceil((system.length+content.filter(c=>c.type==="text").reduce((a,c)=>a+c.text.length,0))/3.5);
+  const lines=[`${pick.length} skim sheet${pick.length>1?"s":""}${pick.length<sk.sheets?` (an even sample of ${sk.sheets}, to stay cheap)`:""} (about ${imgTok.toLocaleString()} tokens of pictures)`,
+    `${o?"the orientation, ":""}your brief${profile?`, the ${type} profile`:""} and the instructions (about ${txtTok.toLocaleString()} tokens)`,"no video file and nothing else from your PC"];
+  return {system,content,inTok:imgTok+txtTok,lines}; }
+async function findSave(label,obj){ const f=LANE_FIND[label], g=st.gid, j=await api(`found/${encodeURIComponent(g)}`,{method:"PUT",headers:{"content-type":"application/json"},body:JSON.stringify({cats:f.cats,moments:obj.moments,note:obj.note})});
+  try{ const pl=(await api(`plan/${encodeURIComponent(g)}`)).plan; if(pl) st.plan=pl; }catch{} renderPlan(); tpSteps(); if(!$("#tw").hidden){ renderTree(); renderTw(); }
+  return `Saved: ${j.proposed} proposed on the ${label} row, dashed. Click one to keep or drop it.${obj.note?" Claude's note: "+String(obj.note).slice(0,200):""}`; }
+const laneSpec=label=>({title:`Find: ${label}`,preparing:"Getting the skim sheets ready…",outEst:3500,maxTokens:16000,prepare:(p,s)=>findPrepare(label,p,s),save:o=>findSave(label,o),copy:()=>laneAsk(label)});
+function laneAsk(label){ const f=LANE_FIND[label]; if(!f||!st.gid) return; TW.findWait=label;
+  const txt=`Find the ${label} moments in ${st.gid} in Director's Cut (throw.tools): ${f.what}. Use get_orientation, get_skim, get_timeline_picture and get_game_data, and only report what the footage shows. Send them with propose_moments (one call per category: ${f.cats.join(", ")}), each with the video time, a one-line reason saying what you saw and any fields that apply. Don't take any pictures.`;
+  navigator.clipboard.writeText(txt).then(()=>toast(`Prompt copied. Paste it into Claude; what it finds shows dashed on the ${label} row when you come back here.`),()=>prompt("Copy this into Claude:",txt)); }
 async function laneFindCheck(quiet){ if(!st.gid) return; try{ const pl=(await api(`plan/${encodeURIComponent(st.gid)}`)).plan; if(pl && !planDirty) st.plan=pl; }catch{ return; }
-  const cat=TW.findWait||"build", n=(st.plan?.moments||[]).filter(m=>m.category===cat&&m.proposed&&!m.approved).length;
-  renderPlan(); if(!$("#tw").hidden){ renderTree(); renderTw(); }
-  if(n){ TW.findWait=null; toast(`${n} ${cat} proposal${n>1?"s":""} from Claude, dashed on the lane. Click one to keep or drop it.`); } else if(!quiet) toast(`No ${cat} proposals from Claude yet.`); }
+  const label=TW.findWait, n=label?laneProps(label).length:0; renderPlan(); if(!$("#tw").hidden){ renderTree(); renderTw(); }
+  if(n){ TW.findWait=null; toast(`${n} proposal${n>1?"s":""} from Claude on the ${label} row. Click one to keep or drop it.`); } else if(!quiet) toast("No proposals from Claude yet."); }
 addEventListener("focus",()=>{ if(TW.findWait) laneFindCheck(true); });
 
 // ---------- pictures: small copy when small, original once big; PC folder first (free), else the site ----------
@@ -2935,7 +2966,7 @@ function crConfirm(spec,prep){
   const go=crBtn("Send to Claude","go",null,true); const msg=el("div","crerr"); body.push(msg);
   CR.onSubmit=()=>{ let key=saved; if(!key){ key=(keyIn.value||"").trim(); if(!/^sk-ant-[A-Za-z0-9_-]{10,}$/.test(key)){ msg.textContent="That doesn't look like an Anthropic key (they start with sk-ant-). Paste it again."; keyIn.focus(); return; } if(remember.checked) setCK(key); }
     crSend(spec,prep,CL_MODELS.find(x=>x.id===sel.value),key); };
-  crSet(body,[crBtn("Cancel","",crClose),go]); setTimeout(()=>(keyIn||go).focus(),30); }
+  crSet(body,[...(spec.copy?[crBtn("Copy prompt instead","",()=>{ crClose(); spec.copy(); })]:[]),crBtn("Cancel","",crClose),go]); setTimeout(()=>(keyIn||go).focus(),30); }
 async function crSend(spec,prep,model,key){
   CR.ctrl=new AbortController(); const ctrl=CR.ctrl, t0=Date.now(); CR.onSubmit=null; const tm=el("span","crprog","0:00");
   crSet([el("div","crnote",`Claude (${model.label.split(" ·")[0]}) is working. This can take a minute or two.`),tm],[crBtn("Cancel","",crClose)]);

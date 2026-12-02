@@ -6,7 +6,7 @@ import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js";
 import { z } from "zod";
 import { GAME_RE, ID_RE, keyOk, listGames, listCaptures, getImage, getAnnotations, saveAnnotations,
-  listItems, getItem, saveItem, getPlan, getProfile, getSkimIndex, putJSON, getBin, listKeys, savePlanMerged, getJSON, saveOrientation, getOrientation, getProfileProposal, saveTracking, getTracking, cleanReview, saveReviewDoc, getReview } from "../lib/store.mjs";
+  listItems, getItem, saveItem, getPlan, getProfile, getSkimIndex, putJSON, getBin, listKeys, savePlanMerged, getJSON, saveOrientation, getOrientation, getProfileProposal, saveTracking, getTracking, cleanReview, saveReviewDoc, getReview, proposeFound } from "../lib/store.mjs";
 import { listEvidence, toCSV, getEvidenceFile, upgradeGame, isUpgraded, sha256, buildTree, buildTally, getReadings, saveReadings, gameHistory } from "../lib/evidence.mjs";
 
 const text = (v) => ({ content: [{ type: "text", text: typeof v === "string" ? v : JSON.stringify(v, null, 1) }] });
@@ -198,16 +198,11 @@ function buildServer() {
         x: z.number().min(0).max(1).optional(), y: z.number().min(0).max(1).optional(),
         buildType: z.enum(["city", "port", "factory", "other"]).optional(), owner: z.enum(["me", "neighbour"]).optional(), ownerName: z.string().max(60).optional(),
         what: z.string().max(40).optional(), direction: z.enum(["gained", "lost"]).optional(), party: z.string().max(60).optional(),
-        seaKind: z.enum(["warship", "landing", "trade arrival", "other"]).optional() })).max(200),
+        seaKind: z.enum(["warship", "landing", "trade arrival", "other"]).optional(), ref: z.string().max(40).optional(), pairWith: z.string().max(40).optional() })).max(200),
       note: z.string().max(600).optional() },
     async ({ game: g, category, moments, note }) => {
-      const cur = (await getPlan(g)) || { moments: [], status: "draft" };
-      const keep = (cur.moments || []).filter((m) => !(m.category === category && m.by === "claude" && !m.locked && !m.approved));
-      const ids = new Set(keep.map((m) => m.id));
-      const add = moments.filter((m) => !ids.has(m.id)).map((m) => ({ priority: 2, ...m, category, by: "claude", proposed: true }));
-      const plan = { ...cur, moments: [...keep, ...add].sort((a, b) => a.t - b.t), lastEditBy: "claude", search: { ...(cur.search || {}), [category]: { at: new Date().toISOString(), found: add.length, note: note || "" } } };
-      await putJSON(`plan/${g}`, plan);
-      return text({ ok: true, category, proposed: add.length, otherMomentsKept: keep.length });
+      const r = await proposeFound(g, [category], { moments, note }, "Claude");
+      return text({ ok: true, category, ...r });
     });
 
   server.tool("get_crops",
