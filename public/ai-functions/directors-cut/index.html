@@ -243,6 +243,10 @@ body.dragging::after{content:"Drop the video to open it";position:fixed;inset:10
 .tw .tbtn{background:var(--e-row);border:1px solid var(--e-line);color:var(--e-text);border-radius:5px;padding:4px 10px;font:500 12.5px "Barlow",sans-serif;text-align:left;margin:4px 0 0 22px}
 .tw .tbtn.pri{background:var(--e-mint);border-color:var(--e-mint);color:#0f1512}
 .tw .tn.bin{margin-top:10px}
+.tw .prop{position:absolute;padding:0;border:2px dashed;border-radius:3px;background:rgba(255,255,255,.035);cursor:pointer;z-index:1}
+.tw .prop.ok{border-style:solid;background:rgba(255,255,255,.06)} .tw .prop:hover{outline:1px solid #fff;z-index:6} .tw .prop.sel{outline:2px solid #e2e2e6;z-index:6}
+.tw .lfind{margin-left:auto;background:#1c1c20;border:1px solid var(--e-line);color:#cfcfd4;border-radius:4px;font:600 11px "Barlow",sans-serif;padding:1px 7px;cursor:pointer}
+.tw .lfind:hover{border-color:var(--e-mint);color:#fff} .tw .lfind+.ct{margin-left:6px}
 .tw .twrng{position:relative;width:240px;height:18px;border-radius:9px;background:#1c1c20;border:1px solid var(--e-line);cursor:pointer;touch-action:none;flex:none}
 .tw .twrng .sel{position:absolute;top:3px;bottom:3px;background:rgba(104,179,148,.28);border-radius:5px;cursor:grab}
 .tw .twrng .h{position:absolute;top:50%;width:12px;height:12px;margin:-6px 0 0 -6px;border-radius:50%;background:var(--e-mint);box-shadow:0 0 0 2px #121214;cursor:ew-resize}
@@ -2162,7 +2166,11 @@ function renderTree(){
   const picsOpen=!TW.closed.has("g:pics"); box.append(node("g1",[chev("g:pics",picsOpen),el("span",null,`Pictures (${TW.caps.length})`)]));
   if(picsOpen) for(const [label] of BANDS){ const info=LANE_INFO[label], cols=laneCols(label), n=capsIn(label).length, folded=TW.closed.has("l:"+label);
     const r=el("div","tlane"+(TW.selLane===label?" sel":"")+(folded?" folded":"")); r.style.setProperty("--lc",cols[0]||"#777");
-    const top=el("div","tl1"); for(const c of cols){ const d=el("i","ldot"); d.style.background=c; top.append(d); } top.append(el("span","nm",label),el("span","ct",String(n)));
+    const top=el("div","tl1"); for(const c of cols){ const d=el("i","ldot"); d.style.background=c; top.append(d); } top.append(el("span","nm",label));
+    if(LANE_FIND[label]){ const pc=(st.plan?.moments||[]).filter(m=>m.category===LANE_FIND[label].cat&&m.proposed&&!m.approved).length;
+      const fb=el("button","lfind",pc?`⌕ ${pc}?`:"⌕ Find"); fb.type="button"; fb.title=pc?`${pc} proposed by Claude (dashed on the row). Click to check for new ones.`:`Ask Claude to search the footage for ${label.toLowerCase()} moments. Copies a prompt; its finds come back dashed on this row for you to keep or drop.`;
+      fb.onclick=e=>{ e.stopPropagation(); pc?laneFindCheck(false):laneFind(label); }; fb.ondblclick=e=>e.stopPropagation(); top.append(fb); }
+    top.append(el("span","ct",String(n)));
     r.append(top,el("div","tl2",info.sub)); r.title=`${label}: ${info.sub}.\nHow it fills: ${info.how}.\nClick: show this lane. Double-click: fold or unfold it.`;
     r.onclick=()=>{ TW.selLane=label; renderTree(); const y=TW.laneTop[label]; if(y!=null) $("#twScroll").scrollTo({top:Math.max(0,y-60),behavior:"smooth"}); flashLane(label); };
     r.ondblclick=()=>{ TW.closed.has("l:"+label)?TW.closed.delete("l:"+label):TW.closed.add("l:"+label); renderTree(); renderTw(); };
@@ -2215,11 +2223,15 @@ function layoutTw(pps,opt={}){
   // picture lanes: only a coloured stripe on the left; pictures sit at their time with a pin to the ruler
   if(!TW.closed.has("g:pics")) for(const [label] of BANDS){
     const caps=capsIn(label), marks=marksAll||TW.closed.has("l:"+label), lanes=[], boxes=[], cols=laneCols(label);
-    for(const c of caps){ const x=X(c.t)-(marks?3:thumbW/2); let li=lanes.findIndex(e=>e<=x); if(li<0){ if(lanes.length<2){ lanes.push(-1e9); li=lanes.length-1; } else li=lanes.indexOf(Math.min(...lanes)); } lanes[li]=x+(marks?6:thumbW+2); boxes.push([c,x,li]); }
-    const rowH=marks?16:thumbH+16, bh=caps.length?Math.max(30,Math.max(1,lanes.length)*rowH+10):26;
-    TW.laneTop[label]=y; out.push({k:"band",y,h:bh,lane:label,stripe:cols[0]||"#777",empty:!caps.length});
-    if(marks) for(const [c,x,li] of boxes) out.push({k:"mark",x:X(c.t),y:y+6+li*rowH,h:12,cap:c,col:CAT[catOf(c)]?.c||"#888"});
-    else for(const [c,x,li] of boxes) out.push({k:"thumb",x:Math.max(L,x),y:y+6+li*rowH,w:thumbW,h:thumbH,cap:c,col:CAT[catOf(c)]?.c||"#888",pinTop:rulerBottom});
+    // planned moments with no picture yet (Claude's proposals dashed, kept ones solid) sit on the lane among the pictures
+    const done=new Set(TW.caps.map(c=>c.momentId).filter(Boolean)), props=(st.plan?.moments||[]).filter(m=>LANE_INFO[label].cats.includes(m.category)&&!done.has(m.id));
+    for(const it of [...caps.map(c=>({t:c.t,c})),...props.map(m=>({t:m.t,m}))].sort((a,b)=>a.t-b.t)){ const x=X(it.t)-(marks?3:thumbW/2); let li=lanes.findIndex(e=>e<=x); if(li<0){ if(lanes.length<2){ lanes.push(-1e9); li=lanes.length-1; } else li=lanes.indexOf(Math.min(...lanes)); } lanes[li]=x+(marks?6:thumbW+2); boxes.push([it,x,li]); }
+    const n=caps.length+props.length, rowH=marks?16:thumbH+16, bh=n?Math.max(30,Math.max(1,lanes.length)*rowH+10):26;
+    TW.laneTop[label]=y; out.push({k:"band",y,h:bh,lane:label,stripe:cols[0]||"#777",empty:!n});
+    for(const [it,x,li] of boxes){ const yy=y+6+li*rowH;
+      if(it.m){ const m=it.m; out.push({k:"prop",x:marks?X(m.t)-3:Math.max(L,x),y:yy,w:marks?6:thumbW,h:marks?12:thumbH,m,col:CAT[m.category]?.c||"#888",ok:!!(m.approved||m.locked||m.by==="you")}); continue; }
+      const c=it.c; if(marks) out.push({k:"mark",x:X(c.t),y:yy,h:12,cap:c,col:CAT[catOf(c)]?.c||"#888"});
+      else out.push({k:"thumb",x:Math.max(L,x),y:yy,w:thumbW,h:thumbH,cap:c,col:CAT[catOf(c)]?.c||"#888",pinTop:rulerBottom}); }
     if(label==="Sweep" && TW.sweepDt>0 && caps.length>=2){ const sw=caps.map(c=>c.t), have=t=>sw.some(s=>Math.abs(s-t)<TW.sweepDt*0.4);
       const binT=(st.binned||[]).map(c=>c.t), inBin=t=>binT.some(s=>Math.abs(s-t)<TW.sweepDt*0.4);
       for(let t=0;t<TW.dur-0.5;t+=TW.sweepDt) if(!have(t)) out.push(inBin(t)?{k:"binned",x:X(t),y:y+3,h:bh-6,text:`sweep at ${ft(t)} is in the bin (recycled, restorable)`}:{k:"missing",x:X(t),y:y+3,h:bh-6,text:`no sweep at ${ft(t)} (never taken)`}); }
@@ -2264,6 +2276,8 @@ function renderTw(){
     else if(b.k==="missing"){ const d=el("div","miss"); pos(d,{x:b.x,y:b.y,h:b.h}); d.title=b.text; inner.append(d); }
     else if(b.k==="stitch"){ const d=el("div","stitch"); pos(d,{x:b.x,y:b.y,h:b.h}); d.title=b.text; inner.append(d); }
     else if(b.k==="graphs"){ const d=el("div","graphs","troops · gold · land % graph lines will sit here on the same time axis (not built yet)"); pos(d,b); inner.append(d); }
+    else if(b.k==="prop"){ const m=b.m, d=el("button","prop"+(b.ok?" ok":"")); pos(d,b); d.style.borderColor=b.col; d.dataset.mid=m.id; if(TW.sel==="m:"+m.id) d.classList.add("sel");
+      d.title=`${b.ok?"Kept":"Proposed by Claude"}: ${CAT[m.category]?.label||m.category} at ${ft(m.t)}${m.reason?"\n"+m.reason:""}\nClick: keep or drop it`; d.onclick=()=>twSelectMoment(m); inner.append(d); }
     else if(b.k==="mark"){ const d=el("button","mk"); pos(d,{x:b.x-3,y:b.y,w:6,h:b.h}); d.style.background=b.col; d.dataset.id=b.cap.id; d.title=`${b.cap.file||b.cap.id}\n${b.cap.clock} · ${(b.cap.reasons||[]).join(", ")}`;
       d.onclick=()=>twSelect(b.cap); d.ondblclick=()=>openViewer(TW.caps.indexOf(b.cap)); inner.append(d); }
     else if(b.k==="thumb"){ const c=b.cap, i=TW.caps.indexOf(c), tx=lay.L+c.t*TW.pps, d=el("button","shot");
@@ -2331,6 +2345,33 @@ async function twSelect(c,scroll){
   const row=el("div","links"); const vb=el("button","lnk","▶  show in the video"); vb.onclick=()=>{ $("#twClose").click(); vid.currentTime=c.t; vid.pause(); draw(); }; row.append(vb); box.append(row);
   if(scroll!==false){}
 }
+
+// a planned moment with no picture yet: what Claude saw, keep or drop it (pictures are taken by Approve & collect)
+function twSelectMoment(m){
+  TW.sel="m:"+m.id; document.querySelectorAll("#twInner .sel").forEach(x=>x.classList.remove("sel")); document.querySelector(`#twInner [data-mid="${CSS.escape(m.id)}"]`)?.classList.add("sel");
+  const box=$("#twInsp"); box.textContent=""; const ok=!!(m.approved||m.locked||m.by==="you"), lane=BANDS.find(([,c])=>c.includes(m.category))?.[0]||"";
+  box.append(el("div","crumb",`${st.gid} › ${lane} › ${ok?"kept":"proposed"}`));
+  const near=nearestCap(m.t);
+  if(near){ const pv=el("div","prev"), im=el("img"); pv.append(im); pv.title="Click to expand"; pv.onclick=()=>openViewer(TW.caps.indexOf(near)); box.append(pv);
+    twSrc(near,false).then(u=>{ if(TW.sel==="m:"+m.id) im.src=u; }).catch(()=>{}); box.append(el("div","hint",`nearest picture so far: ${ft(near.t)} (no picture of this moment yet)`)); }
+  const kind=[m.buildType,m.owner==="neighbour"?(m.ownerName||"neighbour"):m.owner==="me"?"mine":"",m.what,m.direction,m.seaKind].filter(Boolean).join(" · ");
+  const kv=el("div","kv"); for(const [k,v] of [["Time",`${ft(m.t)} (${(+m.t).toFixed(1)} s)`],["What",(CAT[m.category]?.label||m.category)+(kind?" · "+kind:"")],["Why",m.reason||""],["By",m.by==="you"?"Terrell":"Claude"],
+    ["Status",ok?"kept: its pictures are taken when you press Approve & collect with the video open":"proposed: keep it or drop it"]]){ if(!v) continue; kv.append(el("span",null,k),el("span",null,String(v))); } box.append(kv);
+  const row=el("div","links");
+  if(!ok){ const keep=el("button","lnk","✓  keep this "+(CAT[m.category]?.label||"moment").toLowerCase()); keep.onclick=()=>{ m.approved=true; m.locked=true; delete m.proposed; savePlanDoc(); renderPlan(); renderTree(); renderTw(); twSelectMoment(m); toast("Kept. Approve & collect will take its pictures."); }; row.append(keep); }
+  const drop=el("button","lnk","✕  drop it"); drop.onclick=()=>{ deletedMoments.add(m.id); st.plan.moments=st.plan.moments.filter(x=>x!==m); savePlanDoc(); renderPlan(); renderTw(); renderTree(); renderInspEmpty(); toast("Dropped."); }; row.append(drop);
+  const vb=el("button","lnk","▶  show in the video"); vb.onclick=()=>{ $("#twClose").click(); vid.currentTime=m.t; vid.pause(); draw(); }; row.append(vb); box.append(row);
+  setPlayhead(m.t,false);
+}
+// lane search (prototype: Build). Find copies a prompt for Claude; its finds appear dashed on the lane when you come back to this window
+const LANE_FIND={ "Build":{cat:"build",ask:g=>`Find the builds in ${g} in Director's Cut (throw.tools): every building placed (city, port, factory or other), mine or a neighbour's. Use get_skim, get_timeline_picture and get_game_data, and only report what the footage shows. Send them with propose_moments (category build), each with the video time, buildType, owner, x,y on screen and a one-line reason saying what you saw. Don't take any pictures.`} };
+async function laneFind(label){ const f=LANE_FIND[label]; if(!f||!st.gid) return; const txt=f.ask(st.gid); TW.findWait=f.cat;
+  try{ await navigator.clipboard.writeText(txt); toast(`Prompt copied. Paste it into Claude; what it finds shows dashed on the ${label} row when you come back here.`); }catch{ prompt("Copy this into Claude:",txt); } }
+async function laneFindCheck(quiet){ if(!st.gid) return; try{ const pl=(await api(`plan/${encodeURIComponent(st.gid)}`)).plan; if(pl && !planDirty) st.plan=pl; }catch{ return; }
+  const cat=TW.findWait||"build", n=(st.plan?.moments||[]).filter(m=>m.category===cat&&m.proposed&&!m.approved).length;
+  renderPlan(); if(!$("#tw").hidden){ renderTree(); renderTw(); }
+  if(n){ TW.findWait=null; toast(`${n} ${cat} proposal${n>1?"s":""} from Claude, dashed on the lane. Click one to keep or drop it.`); } else if(!quiet) toast(`No ${cat} proposals from Claude yet.`); }
+addEventListener("focus",()=>{ if(TW.findWait) laneFindCheck(true); });
 
 // ---------- pictures: small copy when small, original once big; PC folder first (free), else the site ----------
 async function twSrc(c,wantFull){

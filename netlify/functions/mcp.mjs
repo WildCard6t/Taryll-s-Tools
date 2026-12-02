@@ -147,6 +147,26 @@ function buildServer() {
       return text({ ok: true, moments: plan.moments.length, keptLocked: plan.moments.filter((m) => m.locked && m.by !== "claude").length });
     });
 
+  // Lane search: Terrell presses "Find" on one Timeline lane; Claude looks for that kind of moment only
+  server.tool("propose_moments",
+    "Director's Cut lane search: propose moments of ONE category (e.g. build) after Terrell presses Find on that Timeline lane. Replaces only your earlier unapproved proposals of that category; every other moment in the plan is kept (unlike save_plan). They show dashed on that lane until Terrell keeps or drops each one; pictures are only taken when he presses Approve & collect. Only moments the footage shows: give the video time, a one-line reason (what you saw and where) and, for builds, buildType/owner/x,y. Find the moments with get_skim, get_timeline_picture and get_game_data. " + CAT_DOC,
+    { game, category: z.enum(CATS),
+      moments: z.array(z.object({ id: z.string().regex(ID_RE), t: z.number().min(0), priority: z.number().int().min(1).max(4).optional(), reason: z.string().max(200),
+        x: z.number().min(0).max(1).optional(), y: z.number().min(0).max(1).optional(),
+        buildType: z.enum(["city", "port", "factory", "other"]).optional(), owner: z.enum(["me", "neighbour"]).optional(), ownerName: z.string().max(60).optional(),
+        what: z.string().max(40).optional(), direction: z.enum(["gained", "lost"]).optional(), party: z.string().max(60).optional(),
+        seaKind: z.enum(["warship", "landing", "trade arrival", "other"]).optional() })).max(200),
+      note: z.string().max(600).optional() },
+    async ({ game: g, category, moments, note }) => {
+      const cur = (await getPlan(g)) || { moments: [], status: "draft" };
+      const keep = (cur.moments || []).filter((m) => !(m.category === category && m.by === "claude" && !m.locked && !m.approved));
+      const ids = new Set(keep.map((m) => m.id));
+      const add = moments.filter((m) => !ids.has(m.id)).map((m) => ({ priority: 2, ...m, category, by: "claude", proposed: true }));
+      const plan = { ...cur, moments: [...keep, ...add].sort((a, b) => a.t - b.t), lastEditBy: "claude", search: { ...(cur.search || {}), [category]: { at: new Date().toISOString(), found: add.length, note: note || "" } } };
+      await putJSON(`plan/${g}`, plan);
+      return text({ ok: true, category, proposed: add.length, otherMomentsKept: keep.length });
+    });
+
   server.tool("get_crops",
     "Director's Cut stage 5: view close-up crops of profile regions (e.g. troop counter, leaderboard) for up to 8 captures — far easier to read small numbers than the full frame. Read-only.",
     { game, ids: z.array(z.string().regex(ID_RE)).min(1).max(8), regions: z.array(z.string()).max(6).optional().describe("Region ids; default all") },
