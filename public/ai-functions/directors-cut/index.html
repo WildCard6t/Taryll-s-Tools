@@ -136,13 +136,19 @@ body.studio #studioBtn{background:var(--you);color:#1a1205;border-color:var(--yo
 .win{display:flex;gap:6px;flex-wrap:wrap;align-items:center;padding:6px;border:1px solid var(--line);border-radius:5px;background:var(--panel2);font-size:13px}
 .win input{width:62px;font-size:12.5px;padding:3px 5px}
 .win input.why{flex:1 1 120px;width:auto}
-@media (max-width:900px){.viewer{grid-template-columns:1fr}.vside{display:none}}
+/* expanded picture: dimmed backdrop (click it to close), panel in the middle, × in the corner */
+.viewer{position:fixed;inset:0;z-index:40;background:rgba(6,6,8,.82);display:grid;place-items:center;padding:24px 64px}
+.vpanel{position:relative;display:grid;grid-template-columns:minmax(0,1fr) 320px;width:min(1600px,100%);height:min(92vh,100%);background:#000;border:1px solid #2c2c30;border-radius:8px;overflow:hidden;box-shadow:0 24px 70px rgba(0,0,0,.65)}
+.vpanel .vimg{min-height:0} .vpanel .vimg img{max-height:92vh}
+.vclose{position:absolute;top:8px;right:8px;z-index:3;width:34px;height:34px;border-radius:50%;background:rgba(22,22,25,.92);border:1px solid #3a3a40;color:#e2e2e6;font:400 22px/1 system-ui,sans-serif;cursor:pointer;display:grid;place-items:center}
+.vclose:hover{background:#2a2a2e;border-color:#68b394}
+@media (max-width:900px){.vpanel{grid-template-columns:1fr}.vside{display:none}.viewer{padding:12px}}
 .vimg{overflow:auto;display:grid;place-items:center;cursor:zoom-in}
 .vimg img{max-width:100%;max-height:100vh;display:block}
 .vimg.actual{place-items:start;cursor:zoom-out} .vimg.actual img{max-width:none;max-height:none}
 .vside{background:var(--panel);border-left:1px solid var(--line);padding:14px;overflow:auto;display:grid;gap:10px;align-content:start}
 .vnav{position:fixed;top:50%;transform:translateY(-50%);font-size:26px;padding:6px 12px;opacity:.75;z-index:41}
-#vPrev{left:10px} #vNext{right:350px}
+#vPrev{left:10px} #vNext{right:10px}
 .vside .lk{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
 .vside{min-width:0;overflow-x:hidden} .vside .dt{table-layout:fixed} .vside .dt td{overflow-wrap:anywhere} .vside .dt td:first-child{width:92px;color:var(--dim)}
 @media (max-width:900px){#vNext{right:10px}}
@@ -555,8 +561,9 @@ body.dragging::after{content:"Drop the video to open it";position:fixed;inset:10
  </div>
 </div>
 <div class="viewer" id="viewer" hidden role="dialog" aria-modal="true" aria-label="Screenshot viewer">
-  <div class="vimg" id="vImgBox"><img id="vImg" alt=""></div>
+  <div class="vpanel"><div class="vimg" id="vImgBox"><img id="vImg" alt=""></div>
   <aside class="vside" id="vSide"></aside>
+  <button class="vclose" id="vClose" aria-label="Close" title="Close (Esc)">×</button></div>
   <button class="btn vnav" id="vPrev" aria-label="Previous shot">‹</button>
   <button class="btn vnav" id="vNext" aria-label="Next shot">›</button>
 </div>
@@ -2305,9 +2312,9 @@ async function twSelect(c,scroll){
   TW.sel=c.id; document.querySelectorAll("#twInner .sel").forEach(x=>x.classList.remove("sel")); document.querySelector(`#twInner [data-id="${c.id}"]`)?.classList.add("sel");
   const box=$("#twInsp"); box.textContent=""; const i=TW.caps.indexOf(c), lane=laneOf(c);
   box.append(el("div","crumb",`${st.gid} › ${lane} › #${String(c.seq||"").padStart(4,"0")}`));
-  const pv=el("div","prev"), im=el("img"); im.alt=c.file||c.id; pv.append(im); pv.title="Click: full screen"; pv.onclick=()=>openViewer(i); box.append(pv);
+  const pv=el("div","prev"), im=el("img"); im.alt=c.file||c.id; pv.append(im); pv.title="Click to expand"; pv.onclick=()=>openViewer(i); box.append(pv);
   twSrc(c,false).then(u=>{ if(TW.sel===c.id) im.src=u; }).catch(()=>{});
-  box.append(el("div","hint",`click = full screen · zoom to original ${c.w}×${c.h}`));
+  box.append(el("div","hint",`click = expand · click outside or × to close · original ${c.w}×${c.h}`));
   const it=TW.tree&&Object.values(TW.tree.items).find(x=>x.ref===c.id&&x.kind==="capture"), s=stageOf(c.t,TW.stages,true);
   const kv=el("div","kv"); const rows=[["Time",`${ft(c.t)} (${c.t.toFixed(1)} s)`],["Why",(c.reasons||[]).join(" + ").replace("change","screen change")],["Stage",s?s.name+(s.proposed?" (proposed)":""):""],["Run",c.run||"—"],["Placed by",({you:"Terrell",claude:"Claude"})[c.by]||"auto"],
     ["Size",`${c.w}×${c.h}${it?.bytes?" · "+Math.round(it.bytes/1024)+" KB":""}`],["SHA-256",(it?.sha256||c.sha256||"").slice(0,16)+"…"],["Captured",it?.dtg||""],["Custody",it?`${it.status} · hash on file`:"—"]];
@@ -2461,7 +2468,7 @@ async function openViewer(i){
   twSrc(c,true).then(u=>{ if(vIdx!==i){ URL.revokeObjectURL(u); return; } if(vUrl) URL.revokeObjectURL(vUrl); vUrl=u; img.src=u; }).catch(()=>{});
   const side=$("#vSide"); side.textContent="";
   const it=TW.tree&&Object.values(TW.tree.items).find(x=>x.ref===c.id&&x.kind==="capture");
-  side.append(el("h3",null,`${c.exhibit||c.id}`), el("div",null,c.file||""), el("div","empty",`${i+1} of ${TW.caps.length} · ← → to step · click the picture for 100% · Esc to close`));
+  side.append(el("h3",null,`${c.exhibit||c.id}`), el("div",null,c.file||""), el("div","empty",`${i+1} of ${TW.caps.length} · ← → to step · click the picture for 100% · Esc, × or click outside to close`));
   const tb=el("table","dt"); const rows=[["video time",`${c.clock} (t=${c.t}s)`],["why",(c.reasons||[]).join(", ")],["placed by",({you:"Terrell",claude:"Claude"})[c.by]||"auto"],["run",c.run||""],["protocol",c.protocol||""],
     ["captured",it?.dtg||c.capturedAt||""],["size",`${c.w}×${c.h} px`],["SHA-256",it?.sha256||c.sha256||""],["status",it?.status||"active"],["note",it?.note||""]];
   for(const [k,v] of rows){ if(!v) continue; const tr=el("tr"); tr.append(el("td",null,k),el("td",null,String(v))); tb.append(tr); } side.append(tb);
@@ -2473,6 +2480,8 @@ async function openViewer(i){
 }
 function closeViewer(){ $("#viewer").hidden=true; if(vUrl){ URL.revokeObjectURL(vUrl); vUrl=null; } }
 $("#vImgBox").onclick=()=>$("#vImgBox").classList.toggle("actual");
+$("#vClose").onclick=closeViewer;
+$("#viewer").addEventListener("click",e=>{ if(e.target.id==="viewer") closeViewer(); });   // click the dimmed area around the picture to close
 $("#vPrev").onclick=()=>openViewer(Math.max(0,vIdx-1)); $("#vNext").onclick=()=>openViewer(Math.min(TW.caps.length-1,vIdx+1));
 addEventListener("keydown",e=>{
   if(!$("#viewer").hidden){ if(e.key==="Escape") closeViewer(); else if(e.key==="ArrowLeft") $("#vPrev").click(); else if(e.key==="ArrowRight") $("#vNext").click(); else return; e.preventDefault(); e.stopImmediatePropagation(); return; }
