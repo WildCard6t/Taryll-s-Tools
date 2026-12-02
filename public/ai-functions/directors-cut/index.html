@@ -228,6 +228,7 @@ body.studio #studioBtn{background:var(--you);color:#1a1205;border-color:var(--yo
 .tw .twband .lab .lname{display:grid;gap:1px;min-width:0} .tw .twband .lab .ltop{display:flex;align-items:center;gap:5px;min-width:0}
 .tw .twband .lab small{color:var(--e-dim);font-size:11px;line-height:1.2;white-space:normal}
 .tw .twband .lab .ldot{width:9px;height:9px;border-radius:50%;flex:none;margin-right:-1px}
+.tw .tint{position:absolute;opacity:.08;pointer-events:none;z-index:0}
 .tw .lempty{position:absolute;left:calc(var(--sx,0px) + 244px);top:50%;transform:translateY(-50%);color:#6f747e;font-size:12px;font-style:italic;white-space:nowrap;pointer-events:none}.thumbwrap{position:relative}.thumbwrap .binbtn{position:absolute;top:3px;left:3px;width:24px;height:24px;border-radius:4px;border:1px solid var(--line);background:rgba(13,16,20,.85);font-size:13px;line-height:1;padding:0;opacity:0;transition:opacity .12s}
 .thumbwrap:hover .binbtn,.thumbwrap .binbtn:focus-visible{opacity:1}
 @media (hover:none){.thumbwrap .binbtn{opacity:.9}}
@@ -1931,7 +1932,7 @@ function renderData(d){
     tr.append(el("td",null,fmt(x.t)),el("td",null,x.reason||"—"),el("td",null,fmtVals(x.at)),el("td",null,x.outcome?`${fmt(x.outcome.t)} ${fmtVals(x.outcome.at)}`:"no outcome linked"),deltaCell(x.change),el("td",null,x.verdict));
     tr.style.cursor="pointer"; tr.onclick=()=>{ vid.currentTime=x.t; vid.pause(); draw(); }; return tr; })):el("div","empty","No decisions yet."));
   box.append(el("h3",null,`Readings · ${d.readings.length}`));
-  box.append(d.readings.length?table(["Time",...RF.map(r=>r[1]),"By","Note"],d.readings.map(r=>{ const tr=el("tr"); tr.append(el("td",null,fmt(r.t)));
+  box.append(d.readings.length?table(["Time","Stage",...RF.map(r=>r[1]),"By","Note"],d.readings.map(r=>{ const tr=el("tr"); tr.append(el("td",null,fmt(r.t)),el("td",null,stageOf(r.t,d.stages)?.name||""));
     for(const [k] of RF){ const td=el("td","num",r[k]==null?"":k==="atWar"?(r[k]?"yes":"no"):String(r[k])); tr.append(td); } tr.append(el("td",null,r.by||""),el("td",null,r.note||""));
     tr.title=r.file||""; tr.style.cursor="pointer"; tr.onclick=()=>{ vid.currentTime=r.t; vid.pause(); draw(); }; return tr; })):el("div","empty","No numbers read yet. Ask Claude to read the HUD and save the readings."));
 }
@@ -1939,10 +1940,11 @@ document.querySelector('.tabs button[data-tab="data"]').addEventListener("click"
 $("#dataRefresh").onclick=()=>loadData();
 $("#dataCsv").onclick=async()=>{ if(!lastData) await loadData(); const d=lastData; if(!d) return;
   const esc=v=>{ const s=v==null?"":String(v); return /[",\r\n]/.test(s)?`"${s.replace(/"/g,'""')}"`:s; }, ks=RF.map(r=>r[0]);
-  const lines=[["section","video_time_s","clock","label",...ks,"change","verdict","by","note"].join(",")];
-  for(const r of d.readings) lines.push(["reading",r.t,fmt(r.t),"",...ks.map(k=>r[k]),"","",r.by,r.note].map(esc).join(","));
-  for(const b of d.builds) lines.push(["build",b.t,fmt(b.t),`${b.buildType} ${b.owner}`,...ks.map(k=>(b.after||{})[k]),JSON.stringify(b.change||{}),b.verdict,"",""].map(esc).join(","));
-  for(const x of d.decisions) lines.push(["decision",x.t,fmt(x.t),x.reason,...ks.map(k=>(x.at||{})[k]),JSON.stringify(x.change||{}),x.verdict,"",x.outcome?`outcome at ${fmt(x.outcome.t)}`:""].map(esc).join(","));
+  const sgName=t=>stageOf(t,d.stages)?.name||"";
+  const lines=[["section","video_time_s","clock","stage","label",...ks,"change","verdict","by","note"].join(",")];
+  for(const r of d.readings) lines.push(["reading",r.t,fmt(r.t),sgName(r.t),"",...ks.map(k=>r[k]),"","",r.by,r.note].map(esc).join(","));
+  for(const b of d.builds) lines.push(["build",b.t,fmt(b.t),sgName(b.t),`${b.buildType} ${b.owner}`,...ks.map(k=>(b.after||{})[k]),JSON.stringify(b.change||{}),b.verdict,"",""].map(esc).join(","));
+  for(const x of d.decisions) lines.push(["decision",x.t,fmt(x.t),sgName(x.t),x.reason,...ks.map(k=>(x.at||{})[k]),JSON.stringify(x.change||{}),x.verdict,"",x.outcome?`outcome at ${fmt(x.outcome.t)}`:""].map(esc).join(","));
   saveBlob(new Blob([lines.join("\r\n")+"\r\n"],{type:"text/csv"}),`${d.game}_data.csv`); toast("Data saved to your Downloads."); };
 $("#dataAll").onclick=async()=>{ if(!online){ showKey(true); return; }
   const box=$("#dataBox"); box.replaceChildren(el("div","empty","Adding up every game…"));
@@ -2090,6 +2092,9 @@ const LANE_INFO={
   "Stitch":{cats:["stitch"],sub:"where a stopped run carried on",how:"appears when you press Continue after a stop"},
   "1 fps contact sheets":{cats:[],sub:"one small frame per second",how:"Run skim (Plan tab)"},
 };
+// which stage (season) a video time falls in; approved stages only, unless proposed ones are asked for
+function stageOf(t,sg,withProposed){ if(!sg||sg.status==="dismissed"||!sg.stages?.length||(sg.status!=="approved"&&!withProposed)) return null;
+  let cur=null; sg.stages.forEach((s,i)=>{ if(t>=s.t) cur={...s,i,color:s.color||STAGE_COLS[i%STAGE_COLS.length],proposed:sg.status!=="approved"}; }); return cur; }
 const laneCols=label=>(LANE_INFO[label]?.cats||[]).map(c=>CAT[c]?.c).filter(Boolean);
 const BANDS=[["Sweep",["sweep"]],["Change",["change"]],["Decision · Outcome",["decision","outcome"]],["Threat · Opportunity · Gauge",["threat","opportunity","check"]],["Build",["build"]],["Capture · Sea",["capture","sea"]],["Your requests · Manual",["request","manual"]],["Stitch",["stitch"]]];
 async function openTimeline(){
@@ -2125,7 +2130,8 @@ async function twSelect(c){
   const pv=el("div","prev"), im=el("img"); im.alt=c.file||c.id; pv.append(im); pv.title="Double-click: full screen"; pv.ondblclick=()=>openViewer(i); box.append(pv);
   twSrc(c,false).then(u=>{ if(TW.sel===c.id) im.src=u; }).catch(()=>{});
   const it=TW.tree&&Object.values(TW.tree.items).find(x=>x.ref===c.id&&x.kind==="capture");
-  const ch=el("div","chips"); ch.append(el("span","chip2","⏱ "+c.clock),el("span","chip2",catOf(c)+(c.phase?" · "+c.phase:"")),el("span","chip2",({you:"Terrell",claude:"Claude"})[c.by]||"auto")); box.append(ch);
+  const ch=el("div","chips"); ch.append(el("span","chip2","⏱ "+c.clock),el("span","chip2",catOf(c)+(c.phase?" · "+c.phase:"")),el("span","chip2",({you:"Terrell",claude:"Claude"})[c.by]||"auto"));
+  const sgC=stageOf(c.t,TW.stages,true); if(sgC){ const sc=el("span","chip2","Stage: "+sgC.name+(sgC.proposed?" (proposed)":"")); sc.style.borderColor=sgC.color; sc.style.boxShadow=`inset 3px 0 0 ${sgC.color}`; ch.append(sc); } box.append(ch);
   const kv=el("div","kv"); const rows=[["file",c.file||c.id],["run",c.run||""],["protocol",c.protocol||""],["captured",it?.dtg||""],["size",`${c.w}×${c.h}`],["SHA-256",(it?.sha256||c.sha256||"").slice(0,16)+"…"],["status",it?.status||"active"],["note",it?.note||""]];
   for(const [k,v] of rows){ if(!v) continue; kv.append(el("span",null,k),el("span",null,String(v))); } box.append(kv);
   if(it&&TW.tree){ const lk=TW.tree.links.filter(l=>l.from===it.path||l.to===it.path); if(lk.length){ box.append(el("h4",null,"Links")); const w=el("div","chips");
@@ -2164,6 +2170,7 @@ function layoutTw(pps,opt={}){
   y+=rl.length*rrow+14;
   }
   // picture bands
+  TW._picTop=y;
   if(grp("g:pics","Pictures",TW.caps.length)) for(const [label,cats] of BANDS){
     // a shot taken for a sweep AND a change sits in the Sweep band (it is that sweep); Change holds change-only shots
     const isSweep=c=>(c.reasons||[]).includes("sweep");
@@ -2184,6 +2191,8 @@ function layoutTw(pps,opt={}){
   const sk=st.skim; if(sk?.sheets && grp("g:skim","Skim sheets",sk.sheets)){ const per=sk.perSheet/(sk.fps||1), sh=Math.round(Math.max(28,Math.min(opt.maxH||420,(per*pps-3)*((sk.rows||5)*180)/((sk.cols||6)*320)))); out.push({k:"band",y,h:sh+26,label:"1 fps contact sheets",lv:1,ct:sk.sheets});
     for(let n=0;n<sk.sheets;n++) out.push({k:"sheet",n,x:X(n*per),y:y+5,w:Math.max(8,per*pps-3),h:sh,text:`skim ${n} · ${fmt(n*per).replace(/\.0$/,"")}–${fmt(Math.min(TW.dur,(n+1)*per)).replace(/\.0$/,"")}`});
     y+=sh+34; }
+  // approved stages tint every picture lane faintly in their colour, so each picture visibly belongs to a stage
+  const sgT=TW.stages; if(sgT&&sgT.status==="approved"&&sgT.stages?.length&&!closed("g:pics")) sgT.stages.forEach((s,i)=>{ const a=s.t, b=sgT.stages[i+1]?.t??TW.dur; out.push({k:"tint",x:X(a),y:TW._picTop??0,w:(b-a)*pps,h:y-(TW._picTop??0),col:s.color||STAGE_COLS[i%STAGE_COLS.length]}); });
   // stitch lines over everything
   for(const c of TW.caps.filter(c=>catOf(c)==="stitch"&&c.phase==="after")) out.push({k:"stitch",x:X(c.t),y:0,h:y,text:"stitch "+fmt(c.t)});
   return {W,H:y+6,items:out,L,thumbW,thumbH};
@@ -2215,6 +2224,7 @@ function renderTw(){
       { const s=el("div","runlab",b.text); s.style.left=b.x+"px"; s.style.top=(b.y-2)+"px"; s.style.color=b.col; inner.append(s); } }
     else if(b.k==="stage"){ const d=el("div","stg"+(b.proposed?" prop":"")); pos(d,b); d.style.background=b.col; d.title=`${b.name}: from ${b.sub}${b.why?"\n"+b.why:""}${b.ex?"\nEvidence: "+b.ex:""}${b.proposed?"\n(proposed by Claude, not yet approved)":""}`;
       d.append(el("b",null,b.name),el("span",null,b.sub)); inner.append(d); }
+    else if(b.k==="tint"){ const d=el("div","tint"); pos(d,b); d.style.background=b.col; inner.append(d); }
     else if(b.k==="stagesEmpty"){ const d=el("div","num",b.text); d.style.left=b.x+"px"; d.style.top=(b.y+7)+"px"; d.style.fontSize="12px"; inner.append(d); }
     else if(b.k==="mark"){ const d=el("button","mk"); pos(d,{x:b.x-3,y:b.y,w:6,h:b.h}); d.style.background=b.col; d.title=`${b.cap.file||b.cap.id}\n${b.cap.clock} · ${(b.cap.reasons||[]).join(", ")}`; d.onclick=()=>openViewer(TW.caps.indexOf(b.cap)); inner.append(d); }
     else if(b.k==="binned"){ const d=el("div","binm"); pos(d,{x:b.x,y:b.y,h:b.h}); d.title=b.text; inner.append(d); }
@@ -2238,7 +2248,8 @@ function twHoverTime(x,t){ let m=document.querySelector("#twInner .rulerhot"); i
 // playhead follows the mouse with a teal time chip (editor style)
 function twPlayhead(x){ const inner=$("#twInner"); let ln=inner.querySelector(".playhead"), chip=inner.querySelector(".playchip");
   if(x==null||x<210){ ln?.remove(); chip?.remove(); return; } TW.playT=Math.max(0,Math.min(TW.dur,(x-210)/TW.pps)); if(!ln){ ln=el("div","playhead"); chip=el("div","playchip"); inner.append(ln,chip); }
-  ln.style.left=x+"px"; ln.style.height=inner.offsetHeight+"px"; chip.style.left=x+"px"; chip.textContent=fmt((x-210)/TW.pps).replace(/\.0$/,""); }
+  ln.style.left=x+"px"; ln.style.height=inner.offsetHeight+"px"; chip.style.left=x+"px";
+  const t=(x-210)/TW.pps, sgN=stageOf(t,TW.stages,true); chip.textContent=fmt(t).replace(/\.0$/,"")+(sgN?` · ${sgN.name}${sgN.proposed?"?":""}`:""); }
 // level of detail: small copy when the picture is small, the original file once it is big on screen; PC folder first (free), else the site
 async function twSrc(c,wantFull){
   if(wantFull && c.file){ try{ const h=await pcRoot(); if(h && (await h.queryPermission({mode:"readwrite"}))==="granted"){
@@ -2280,6 +2291,7 @@ async function exportTimelinePicture(){
     else if(b.k==="mark"){ c.fillStyle=b.col; c.fillRect(b.x-3,b.y,6,b.h); }
     else if(b.k==="stage"){ c.globalAlpha=b.proposed?.55:1; c.fillStyle=b.col; c.fillRect(b.x,b.y,b.w,b.h); c.globalAlpha=1; c.fillStyle="#0d1014"; c.font="700 13px Barlow, sans-serif"; c.textBaseline="middle";
       c.save(); c.beginPath(); c.rect(b.x,b.y,b.w,b.h); c.clip(); c.fillText(`${b.name}${b.proposed?" (proposed)":""}  ${b.sub}`,b.x+6,b.y+b.h/2); c.restore(); }
+    else if(b.k==="tint"){ c.globalAlpha=.08; c.fillStyle=b.col; c.fillRect(b.x,b.y,b.w,b.h); c.globalAlpha=1; }
     else if(b.k==="stagesEmpty"){ c.fillStyle="#8b97a4"; c.font="500 12px Barlow, sans-serif"; c.textBaseline="top"; c.fillText("No stages yet",b.x,b.y+7); }
     else if(b.k==="thumb"||b.k==="sheet"){ { const tx=b.k==="thumb"?lay.L+b.cap.t*pps:b.x; c.fillStyle="rgba(255,255,255,.16)"; c.fillRect(tx-.5,30,1,b.y-30); c.fillStyle="rgba(255,255,255,.85)"; c.beginPath(); c.moveTo(tx-4,b.y-5); c.lineTo(tx+4,b.y-5); c.lineTo(tx,b.y+1); c.fill(); }
       const im=imgs.get(b); if(im) c.drawImage(im,b.x,b.y,b.w,b.h); else { c.fillStyle="#000"; c.fillRect(b.x,b.y,b.w,b.h); }
