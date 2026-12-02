@@ -105,6 +105,14 @@ button{cursor:pointer}
 .runrep small{color:var(--dim);font:11.5px/1.3 var(--f-mono)}
 .runrep ul{margin:0;padding-left:18px;display:grid;gap:3px}
 .runrep .w{color:var(--p2)}
+.dt{width:100%;border-collapse:collapse;font:12.5px/1.4 var(--f-mono)}
+.dt th{text-align:left;color:var(--dim);font-weight:600;border-bottom:1px solid var(--line);padding:3px 5px}
+.dt td{border-bottom:1px solid var(--line);padding:3px 5px;vertical-align:top}
+.dt td.num{text-align:right}
+.dt .up{color:var(--good)} .dt .down{color:var(--p1)}
+.tally{display:flex;flex-wrap:wrap;gap:6px}
+.tally span{font:600 12px/1 var(--f-mono);padding:5px 7px;border-radius:4px;background:var(--panel2);border:1px solid var(--line)}
+.tally span b{color:var(--fg)}
 .thumbwrap{position:relative}
 .thumbwrap .binbtn{position:absolute;top:3px;left:3px;width:24px;height:24px;border-radius:4px;border:1px solid var(--line);background:rgba(13,16,20,.85);font-size:13px;line-height:1;padding:0;opacity:0;transition:opacity .12s}
 .thumbwrap:hover .binbtn,.thumbwrap .binbtn:focus-visible{opacity:1}
@@ -227,6 +235,7 @@ body.dragging::after{content:"Drop the video to open it";position:fixed;inset:10
       <button role="tab" aria-selected="false" data-tab="cap">Baseline</button>
       <button role="tab" aria-selected="false" data-tab="chat">Chat</button>
       <button role="tab" aria-selected="false" data-tab="notes">Notes</button>
+      <button role="tab" aria-selected="false" data-tab="data">Data</button>
       <button role="tab" aria-selected="false" data-tab="out">Export</button>
     </div>
 
@@ -301,6 +310,12 @@ body.dragging::after{content:"Drop the video to open it";position:fixed;inset:10
       <div id="noteList" style="display:grid;gap:8px"></div>
       <h3>Claude's annotations</h3>
       <div class="empty" id="annInfo">None for this game yet.</div>
+    </div>
+
+    <div class="pane" data-pane="data" hidden>
+      <div class="empty">Everything extracted from this game, tallied in one place. Numbers (troops, max, +/s, gold…) appear once Claude reads them off the screenshots; ask it to <i>"read the HUD at every decision and build in G03 and save the readings"</i>.</div>
+      <div class="row"><button class="btn" id="dataRefresh">Refresh</button><button class="btn" id="dataCsv">Download data (CSV)</button><button class="btn" id="dataAll">All games totals</button></div>
+      <div id="dataBox"></div>
     </div>
 
     <div class="pane" data-pane="out" hidden>
@@ -1600,6 +1615,58 @@ async function pcSync(interactive){
   }catch(e){ say("PC folder sync stopped: "+(e.message||e)); }
   syncing=false;
 }
+
+// ---------- Data tab: tallies + readings (same shape Claude gets from get_game_data) ----------
+const RF=[["troops","Troops"],["max","Max"],["regen","+/s"],["gold","Gold"],["land","Land %"],["atWar","At war"],["rank","Rank"]];
+let lastData=null;
+async function loadData(){
+  if(!st.gid){ $("#dataBox").replaceChildren(el("div","empty","Open a game first.")); return; } if(!online){ showKey(true); return; }
+  try{ lastData=(await api(`data/${encodeURIComponent(st.gid)}`)).data; renderData(lastData); }catch(e){ $("#dataBox").replaceChildren(el("div","warn","Couldn't load the data: "+e.message)); }
+}
+const chips=(obj,lab=k=>k)=>{ const d=el("div","tally"); const ks=Object.keys(obj||{}); if(!ks.length) d.append(el("span","empty","none")); for(const k of ks){ const s=el("span"); s.append(lab(k)+" ",el("b",null,String(obj[k]))); d.append(s); } return d; };
+const fmtVals=v=>v?RF.filter(([k])=>v[k]!=null).map(([k,l])=>`${l} ${typeof v[k]==="boolean"?(v[k]?"yes":"no"):v[k]}`).join(" · ")||"—":"—";
+function deltaCell(ch){ const td=el("td"); if(!ch||!Object.keys(ch).length){ td.textContent="—"; return td; }
+  for(const [k,l] of RF){ if(ch[k]==null) continue; const s=el("span",ch[k]>0?"up":ch[k]<0?"down":"",`${l} ${ch[k]>0?"+":""}${ch[k]}`); td.append(s,document.createTextNode(" ")); } return td; }
+function table(heads,rows){ const t=el("table","dt"), h=el("tr"); heads.forEach(x=>h.append(el("th",null,x))); t.append(h); rows.forEach(r=>t.append(r)); return t; }
+function renderData(d){
+  const box=$("#dataBox"); box.textContent=""; const L=k=>CAT[k]?.label||k;
+  box.append(el("h3",null,`Shots · ${d.shots.kept} kept, ${d.shots.recycled} in the bin`), chips(d.shots.byCategory,L), chips(d.shots.byPlacedBy));
+  box.append(el("h3",null,`Moments · ${d.moments.total}`), chips(d.moments.byCategory,L));
+  box.append(el("h3",null,"Builds by type and owner"), chips(d.moments.builds.byType,k=>`${BUILD_LETTER[k]||"O"} ${k}`), chips(d.moments.builds.byOwner));
+  box.append(el("h3",null,"Captures (gained / lost) and sea"), chips(d.moments.captures), chips(d.moments.sea));
+  box.append(el("h3",null,"Verdicts"), chips({good:d.verdicts.good, costly:d.verdicts.costly}));
+  box.append(el("h3",null,`Builds: before → after-check (+${d.buildAfter} s)`));
+  box.append(d.builds.length?table(["Time","Build","Before","After","Change",""],d.builds.map(b=>{ const tr=el("tr");
+    tr.append(el("td",null,fmt(b.t)),el("td",null,`${BUILD_LETTER[b.buildType]||"O"} ${b.buildType||"?"} · ${b.owner}`),el("td",null,fmtVals(b.before||b.at)),el("td",null,fmtVals(b.after)),deltaCell(b.change),el("td",null,b.verdict));
+    tr.style.cursor="pointer"; tr.onclick=()=>{ vid.currentTime=b.t; vid.pause(); draw(); }; return tr; })):el("div","empty","No builds yet."));
+  box.append(el("h3",null,"Decisions → outcomes"));
+  box.append(d.decisions.length?table(["Time","Decision","At decision","Outcome","Change",""],d.decisions.map(x=>{ const tr=el("tr");
+    tr.append(el("td",null,fmt(x.t)),el("td",null,x.reason||"—"),el("td",null,fmtVals(x.at)),el("td",null,x.outcome?`${fmt(x.outcome.t)} ${fmtVals(x.outcome.at)}`:"no outcome linked"),deltaCell(x.change),el("td",null,x.verdict));
+    tr.style.cursor="pointer"; tr.onclick=()=>{ vid.currentTime=x.t; vid.pause(); draw(); }; return tr; })):el("div","empty","No decisions yet."));
+  box.append(el("h3",null,`Readings · ${d.readings.length}`));
+  box.append(d.readings.length?table(["Time",...RF.map(r=>r[1]),"By","Note"],d.readings.map(r=>{ const tr=el("tr"); tr.append(el("td",null,fmt(r.t)));
+    for(const [k] of RF){ const td=el("td","num",r[k]==null?"":k==="atWar"?(r[k]?"yes":"no"):String(r[k])); tr.append(td); } tr.append(el("td",null,r.by||""),el("td",null,r.note||""));
+    tr.title=r.file||""; tr.style.cursor="pointer"; tr.onclick=()=>{ vid.currentTime=r.t; vid.pause(); draw(); }; return tr; })):el("div","empty","No numbers read yet. Ask Claude to read the HUD and save the readings."));
+}
+document.querySelector('.tabs button[data-tab="data"]').addEventListener("click",()=>loadData());
+$("#dataRefresh").onclick=()=>loadData();
+$("#dataCsv").onclick=async()=>{ if(!lastData) await loadData(); const d=lastData; if(!d) return;
+  const esc=v=>{ const s=v==null?"":String(v); return /[",\r\n]/.test(s)?`"${s.replace(/"/g,'""')}"`:s; }, ks=RF.map(r=>r[0]);
+  const lines=[["section","video_time_s","clock","label",...ks,"change","verdict","by","note"].join(",")];
+  for(const r of d.readings) lines.push(["reading",r.t,fmt(r.t),"",...ks.map(k=>r[k]),"","",r.by,r.note].map(esc).join(","));
+  for(const b of d.builds) lines.push(["build",b.t,fmt(b.t),`${b.buildType} ${b.owner}`,...ks.map(k=>(b.after||{})[k]),JSON.stringify(b.change||{}),b.verdict,"",""].map(esc).join(","));
+  for(const x of d.decisions) lines.push(["decision",x.t,fmt(x.t),x.reason,...ks.map(k=>(x.at||{})[k]),JSON.stringify(x.change||{}),x.verdict,"",x.outcome?`outcome at ${fmt(x.outcome.t)}`:""].map(esc).join(","));
+  saveBlob(new Blob([lines.join("\r\n")+"\r\n"],{type:"text/csv"}),`${d.game}_data.csv`); toast("Data saved to your Downloads."); };
+$("#dataAll").onclick=async()=>{ if(!online){ showKey(true); return; }
+  const box=$("#dataBox"); box.replaceChildren(el("div","empty","Adding up every game…"));
+  try{ const {games}=await api("games"); const rows=[]; const tot={kept:0,bin:0,moments:0,builds:0,readings:0,good:0,costly:0};
+    for(const g of games){ const d=(await api(`data/${encodeURIComponent(g)}`)).data; const b=d.moments.byCategory.build||0;
+      rows.push([g,d.shots.kept,d.shots.recycled,d.moments.total,b,d.readings.length,d.verdicts.good,d.verdicts.costly]);
+      tot.kept+=d.shots.kept; tot.bin+=d.shots.recycled; tot.moments+=d.moments.total; tot.builds+=b; tot.readings+=d.readings.length; tot.good+=d.verdicts.good; tot.costly+=d.verdicts.costly; }
+    rows.push(["All",tot.kept,tot.bin,tot.moments,tot.builds,tot.readings,tot.good,tot.costly]);
+    box.replaceChildren(el("h3",null,`All games · ${games.length}`), table(["Game","Shots","Bin","Moments","Builds","Readings","Good","Costly"],rows.map(r=>{ const tr=el("tr"); r.forEach((v,i)=>tr.append(el("td",i?"num":"",String(v)))); if(r[0]!=="All"){ tr.style.cursor="pointer"; tr.onclick=()=>openGame(r[0]); } else tr.style.fontWeight="700"; return tr; })),
+      el("div","empty","Click a game to open it. Refresh shows this game's detail again."));
+  }catch(e){ box.replaceChildren(el("div","warn","Couldn't add up the games: "+e.message)); } };
 
 // ---------- notes ----------
 function startPlacing(){ if(!st.dur) return; vid.pause(); st.placing=true; screen.classList.add("placing"); toast("Click the spot on the video for your note."); }

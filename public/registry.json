@@ -123,6 +123,24 @@
               "name": "get_exhibits",
               "mode": "read",
               "blurb": "View filed items by forensic file name, with the image hash checked."
+            },
+            {
+              "type": "function",
+              "name": "save_readings",
+              "mode": "write",
+              "blurb": "Record numbers read off the screen (troops, max, +/s, gold...) at a video time."
+            },
+            {
+              "type": "function",
+              "name": "get_game_data",
+              "mode": "read",
+              "blurb": "The Data tab's tally: shots, moments, builds before/after, decisions and outcomes, readings."
+            },
+            {
+              "type": "function",
+              "name": "get_run_reports",
+              "mode": "read",
+              "blurb": "What each capture run tried to get, expected vs got."
             }
           ]
         }

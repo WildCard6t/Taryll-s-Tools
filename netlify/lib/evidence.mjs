@@ -250,6 +250,41 @@ export function buildTree(game, recs, plan) {
     folders, items: byPath, links };
 }
 
+// ---------- extracted data: readings (numbers read off the screen) + tallies, one shape for the page and Claude ----------
+//   readings/<game>  {rows:[{t, file?, troops, max, regen, gold, land, atWar, rank, note, by}]}  merged by (t to 0.1 s, by)
+export const READING_FIELDS = ["troops", "max", "regen", "gold", "land", "atWar", "rank"];
+export const getReadings = async (game) => (await getJSON(`readings/${game}`))?.rows || [];
+export async function saveReadings(game, rows, by, replace = false) {
+  const key = (r) => `${(Math.round((+r.t || 0) * 10) / 10).toFixed(1)}|${r.by}`;
+  const cur = replace ? [] : await getReadings(game), map = new Map(cur.map((r) => [key(r), r]));
+  for (const r0 of rows) { const r = { ...r0, t: Math.round((+r0.t || 0) * 10) / 10, by: r0.by || by, at: new Date().toISOString() }; map.set(key(r), { ...(map.get(key(r)) || {}), ...r }); }
+  const out = [...map.values()].sort((a, b) => a.t - b.t);
+  await store().setJSON(`readings/${game}`, { rows: out, savedAt: new Date().toISOString() });
+  return out;
+}
+export function buildTally(game, caps, plan, readings, ann) {
+  const live = caps.filter((c) => !c.recycled), count = (arr, f) => arr.reduce((o, x) => { const k = f(x); if (k != null && k !== "") o[k] = (o[k] || 0) + 1; return o; }, {});
+  const ms = plan?.moments || [], ba = +(plan?.buildAfter ?? 30) || 30;
+  const near = (t, tol = 1.5) => readings.reduce((best, r) => (Math.abs(r.t - t) <= tol && (!best || Math.abs(r.t - t) < Math.abs(best.t - t)) ? r : best), null);
+  const pick = (r) => (r ? Object.fromEntries(READING_FIELDS.filter((k) => r[k] != null && r[k] !== "").map((k) => [k, r[k]])) : null);
+  const diff = (a, b) => (a && b ? Object.fromEntries(READING_FIELDS.filter((k) => typeof a[k] === "number" && typeof b[k] === "number").map((k) => [k, +(b[k] - a[k]).toFixed(2)])) : null);
+  const verdictAt = (t) => { const n = (ann?.notes || []).find((x) => (x.kind === "good" || x.kind === "bad") && Math.abs((x.t0 ?? 0) - t) <= 3); return n ? (n.kind === "good" ? "good" : "costly") : ""; };
+  const builds = ms.filter((m) => m.category === "build").map((m) => { const b = pick(near(m.t - 2)), a = pick(near(m.t)), af = pick(near(m.t + ba));
+    return { id: m.id, t: m.t, buildType: m.buildType || "", owner: m.owner === "neighbour" ? (m.ownerName || "neighbour") : "me", before: b, at: a, after: af, change: diff(b || a, af), verdict: verdictAt(m.t) }; });
+  const byId = Object.fromEntries(ms.map((m) => [m.id, m]));
+  const decisions = ms.filter((m) => m.category === "decision").map((m) => { const o = m.pair && byId[m.pair];
+    return { id: m.id, t: m.t, reason: m.reason || "", at: pick(near(m.t)), outcome: o ? { id: o.id, t: o.t, reason: o.reason || "", at: pick(near(o.t)) } : null,
+      change: o ? diff(pick(near(m.t)), pick(near(o.t))) : null, verdict: verdictAt(m.t) }; });
+  const notes = ann?.notes || [];
+  return { format: "game-data/1", game,
+    shots: { kept: live.length, recycled: caps.length - live.length, byCategory: count(live, (c) => c.category || "sweep"), byPlacedBy: count(live, (c) => ({ you: "Terrell", claude: "Claude" })[c.by] || "auto") },
+    moments: { total: ms.length, byCategory: count(ms, (m) => m.category), builds: { byType: count(ms.filter((m) => m.category === "build"), (m) => m.buildType || "other"),
+        byOwner: count(ms.filter((m) => m.category === "build"), (m) => (m.owner === "neighbour" ? "neighbour" : "me")) },
+      captures: count(ms.filter((m) => m.category === "capture"), (m) => `${m.direction || "?"} ${m.what || "?"}`), sea: count(ms.filter((m) => m.category === "sea"), (m) => m.seaKind || "other") },
+    verdicts: { good: notes.filter((n) => n.kind === "good").length, costly: notes.filter((n) => n.kind === "bad").length },
+    buildAfter: ba, builds, decisions, readings };
+}
+
 // Recycle bin: a screenshot is hidden, never erased. Its exhibit number stays retired with it, its custody records
 // (full frame and crops) say "recycled" with who and when, and restore puts everything back to "active".
 export async function setRecycled(game, id, on, by = "Terrell") {

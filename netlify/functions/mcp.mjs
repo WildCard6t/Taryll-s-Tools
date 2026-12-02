@@ -7,7 +7,7 @@ import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/
 import { z } from "zod";
 import { GAME_RE, ID_RE, keyOk, listGames, listCaptures, getImage, getAnnotations, saveAnnotations,
   listItems, getItem, saveItem, getPlan, getProfile, getSkimIndex, putJSON, getBin, listKeys, savePlanMerged } from "../lib/store.mjs";
-import { listEvidence, toCSV, getEvidenceFile, upgradeGame, isUpgraded, sha256, buildTree } from "../lib/evidence.mjs";
+import { listEvidence, toCSV, getEvidenceFile, upgradeGame, isUpgraded, sha256, buildTree, buildTally, getReadings, saveReadings } from "../lib/evidence.mjs";
 
 const text = (v) => ({ content: [{ type: "text", text: typeof v === "string" ? v : JSON.stringify(v, null, 1) }] });
 const game = z.string().regex(GAME_RE).describe("Game folder name, e.g. G02");
@@ -187,6 +187,32 @@ function buildServer() {
       if (format === "tree") return text({ note: head || undefined, ...buildTree(game, recs, await getPlan(game)) });
       return text(format === "json" ? { note: head || undefined, count: recs.length, items: recs.map(({ key, records, ...r }) => r) } : head + toCSV(recs));
     });
+
+  server.tool("save_readings",
+    "Director's Cut data: record numbers you read off the screen (HUD, leaderboard) at a video time, so they are tallied in Terrell's Data tab. " +
+    "Each row: {t (video seconds), file? (forensic file name you read it from), troops, max, regen (+/s), gold, land (%), atWar (bool), rank, note}. Fields you couldn't read: leave out (never guess). " +
+    "Rows merge by time (0.1 s) and author, so re-saving a time updates it. Read the HUD from get_crops or HUD strips (get_exhibits) for small numbers.",
+    { game, rows: z.array(z.object({ t: z.number().min(0), file: z.string().max(120).optional(), troops: z.number().optional(), max: z.number().optional(), regen: z.number().optional(),
+        gold: z.number().optional(), land: z.number().optional(), atWar: z.boolean().optional(), rank: z.number().int().optional(), note: z.string().max(200).optional() })).min(1).max(500),
+      replace: z.boolean().optional().describe("true = replace all readings for this game") },
+    async ({ game, rows, replace }) => { const out = await saveReadings(game, rows, "Claude", !!replace); return text({ ok: true, readings: out.length }); });
+
+  server.tool("get_game_data",
+    "Director's Cut data: the same tally Terrell sees in the Data tab. Shots kept/recycled by category and who placed them; moments by category, builds by type (city/port/factory/other) and owner, " +
+    "captures gained/lost by what, sea activity by kind; good/costly verdict counts; each build's readings before (t-2 s), at and after the check (+buildAfter s) with the change; " +
+    "each decision with its outcome and the change in readings; and all readings. Read-only.",
+    { game }, async ({ game }) => {
+      const [caps, plan, readings, ann] = await Promise.all([listCaptures(game), getPlan(game), getReadings(game), getAnnotations(game)]);
+      return text(buildTally(game, caps, plan, readings, ann)); });
+
+  server.tool("get_all_games_data",
+    "Director's Cut data: the cross-game rollup (same as the Data tab's 'All games totals'): per game shots kept/recycled, moments, builds, readings, good/costly verdicts, and totals. Read-only.",
+    {}, async () => { const rows = [];
+      for (const g of await listGames()) { const [caps, plan, readings, ann] = await Promise.all([listCaptures(g), getPlan(g), getReadings(g), getAnnotations(g)]);
+        const d = buildTally(g, caps, plan, readings, ann); rows.push({ game: g, shotsKept: d.shots.kept, shotsRecycled: d.shots.recycled, moments: d.moments.total,
+          builds: d.moments.byCategory.build || 0, readings: d.readings.length, good: d.verdicts.good, costly: d.verdicts.costly }); }
+      const total = rows.reduce((t, r) => { for (const k of Object.keys(r)) if (k !== "game") t[k] = (t[k] || 0) + r[k]; return t; }, {});
+      return text({ format: "games-rollup/1", games: rows, total }); });
 
   server.tool("get_run_reports",
     "Director's Cut: the run reports for a game, newest first. After every baseline protocol run and every Approve & collect, the page writes a plain-language summary " +

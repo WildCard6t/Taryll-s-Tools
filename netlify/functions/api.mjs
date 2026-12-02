@@ -3,7 +3,7 @@ import { GAME_RE, ID_RE, KINDS, keyOk, listGames, listCaptures, saveCapture, get
   getAnnotations, saveAnnotations, listItems, saveItem, deleteItem,
   getPlan, getProfile, getSkimIndex, putJSON, putBin, getBin, savePlanMerged, getJSON } from "../lib/store.mjs";
 import { assignExhibit, recordCapture, recordCrop, recordSkim, recordHud, listEvidence, toCSV, getEvidenceFile,
-  upgradeGame, isUpgraded, getRecord, setRecycled, buildTree } from "../lib/evidence.mjs";
+  upgradeGame, isUpgraded, getRecord, setRecycled, buildTree, buildTally, getReadings } from "../lib/evidence.mjs";
 
 const json = (data, status = 200) => new Response(JSON.stringify(data), { status, headers: { "content-type": "application/json", "cache-control": "no-store" } });
 const bad = (msg, status = 400) => json({ error: msg }, status);
@@ -135,6 +135,11 @@ export default async (req) => {
       const ids = Array.isArray(body.ids) ? body.ids.filter((x) => ID_RE.test(String(x))).slice(0, 40) : [];
       let done = 0; for (const id of ids) if (await setRecycled(game, id, !body.restore)) done++;
       return json({ ok: true, done });
+    }
+    // ---- extracted data: tallies + readings for the Data tab (read-only here; Claude writes readings via MCP) ----
+    if (route === "data" && game && m === "GET") {
+      const [caps, plan, readings, ann] = await Promise.all([listCaptures(game), getPlan(game), getReadings(game), getAnnotations(game)]);
+      return json({ data: buildTally(game, caps, plan, readings, ann) });
     }
     // ---- record system ----
     if (route === "evidence" && game) {
