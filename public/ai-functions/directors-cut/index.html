@@ -354,6 +354,27 @@ body{font-family:"Barlow",system-ui,sans-serif}
 .seg button{background:#151517;color:#727278;font:500 13px "Barlow",sans-serif}
 .seg button[aria-pressed="true"],.seg button[data-mode="hood"][aria-pressed="true"]{background:#262629;color:#e2e2e6;box-shadow:inset 0 -2px 0 #68b394}
 .tlwrap{background:#151517;border-color:#2c2c30}
+/* ---- Parse (the control rack: Plan, Recipe, Baseline, Chat, Notes; and Studio) in the Timeline look ---- */
+.rack,body.studio .side{background:#151517;border-color:#2c2c30;border-radius:6px}
+.tabs{border-bottom-color:#2c2c30;background:#1a1a1d;border-radius:6px 6px 0 0}
+.tabs button{font:500 13.5px/1 "Barlow",sans-serif;text-transform:none;letter-spacing:0;color:#727278;padding:12px 4px}
+.tabs button:hover{color:#d4d4d8}
+.tabs button[aria-selected="true"]{color:#e2e2e6;box-shadow:inset 0 -2px 0 #68b394}
+.pane h3{font:600 11px/1 "Barlow",sans-serif;text-transform:uppercase;letter-spacing:.1em;color:#8a8a90}
+.pane{color:#b2b2b8;font-size:14px}
+.rack .btn,.side .btn{background:#1e1e21;border-color:#2c2c30;color:#d4d4d8;font:500 13.5px "Barlow",sans-serif}
+.rack .btn:hover,.side .btn:hover{border-color:#68b394;color:#fff}
+.rack .btn.primary,.rack .btn.cyan{background:#68b394;border-color:#68b394;color:#0f1512;font-weight:600}
+.rack .btn.primary:hover,.rack .btn.cyan:hover{background:#7cc4a6}
+.proto{background:#1a1a1d;border-color:#2c2c30;color:#8a8a90}
+.progress{background:#1e1e21} .progress div{background:#68b394}
+textarea,input[type=text],input[type=number],select{background:#1a1a1d;border-color:#2c2c30;color:#d4d4d8}
+textarea:focus,input[type=text]:focus,input[type=number]:focus,select:focus{border-color:#68b394;outline:none}
+.mom{background:#1a1a1d;border-color:#2c2c30} .mom.sel{border-color:#68b394}
+.empty{color:#727278}
+.warn{color:#c9925a}
+:focus-visible{outline-color:#68b394}
+body.studio #studioBtn{background:#68b394;color:#0f1512;border-color:#68b394}
 .tlbar{color:#727278} .tlbar b{color:#a8a8ae;font-weight:600} .tlbar input[type=range]{accent-color:#68b394}
 @media (max-width:700px){.sbar .s2{padding-left:14px}.sbar .what{display:none}}
 </style>
