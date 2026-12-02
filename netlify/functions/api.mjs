@@ -3,7 +3,7 @@ import { GAME_RE, ID_RE, KINDS, keyOk, listGames, listCaptures, saveCapture, get
   getAnnotations, saveAnnotations, listItems, saveItem, deleteItem,
   getPlan, getProfile, getSkimIndex, putJSON, putBin, getBin, savePlanMerged, getJSON } from "../lib/store.mjs";
 import { assignExhibit, recordCapture, recordCrop, recordSkim, recordHud, listEvidence, toCSV, getEvidenceFile,
-  upgradeGame, isUpgraded, getRecord } from "../lib/evidence.mjs";
+  upgradeGame, isUpgraded, getRecord, setRecycled } from "../lib/evidence.mjs";
 
 const json = (data, status = 200) => new Response(JSON.stringify(data), { status, headers: { "content-type": "application/json", "cache-control": "no-store" } });
 const bad = (msg, status = 400) => json({ error: msg }, status);
@@ -122,6 +122,12 @@ export default async (req) => {
         if (meta?.seq) files.push((await recordCrop(game, a, meta.seq, meta, k, buf, at)).file);
       }
       return json({ ok: true, saved: n, files });
+    }
+    // ---- recycle bin: POST /api/recycle/:game/:id  body {restore?:true} ----
+    if (route === "recycle" && game && a && ID_RE.test(a) && m === "POST") {
+      let body = {}; try { body = await req.json(); } catch {}
+      const meta = await setRecycled(game, a, !body.restore);
+      return meta ? json({ ok: true, recycled: !!meta.recycled }) : bad("Not found", 404);
     }
     // ---- record system ----
     if (route === "evidence" && game) {

@@ -71,7 +71,12 @@ button{cursor:pointer}
 .progress{height:8px;background:var(--panel2);border-radius:4px;overflow:hidden}
 .progress div{height:100%;width:0;background:var(--claude);transition:width .2s}
 .thumbs{display:grid;grid-template-columns:repeat(auto-fill,minmax(96px,1fr));gap:6px}
-.thumb{position:relative;border:1px solid var(--line);border-radius:4px;overflow:hidden;background:#000;padding:0;aspect-ratio:16/9}
+.thumbwrap{position:relative}
+.thumbwrap .binbtn{position:absolute;top:3px;left:3px;width:24px;height:24px;border-radius:4px;border:1px solid var(--line);background:rgba(13,16,20,.85);font-size:13px;line-height:1;padding:0;opacity:0;transition:opacity .12s}
+.thumbwrap:hover .binbtn,.thumbwrap .binbtn:focus-visible{opacity:1}
+@media (hover:none){.thumbwrap .binbtn{opacity:.9}}
+.thumbwrap .binbtn:hover{border-color:var(--p1)}
+.thumb{width:100%;position:relative;border:1px solid var(--line);border-radius:4px;overflow:hidden;background:#000;padding:0;aspect-ratio:16/9}
 .thumb img{width:100%;height:100%;object-fit:cover;display:block}
 .thumb span{position:absolute;left:0;bottom:0;right:0;font:600 10.5px/1 var(--f-mono);background:rgba(0,0,0,.72);padding:3px 4px;text-align:left}
 .thumb .r{position:absolute;top:3px;right:3px;width:8px;height:8px;border-radius:50%}
@@ -243,6 +248,7 @@ body.dragging::after{content:"Drop the video to open it";position:fixed;inset:10
       <div class="empty" id="hudMsg"></div>
       <h3>Screenshots <span id="capCount"></span></h3>
       <div class="thumbs" id="thumbs"></div>
+      <div class="row"><button class="btn" id="binToggle" hidden>Recycle bin</button></div>
     </div>
 
     <div class="pane" data-pane="chat" hidden>
@@ -497,7 +503,7 @@ async function load(){
   const g=encodeURIComponent(st.gid);
   try{
     const [a,c,n,r,pl,sk]=await Promise.all([api(`annotations/${g}`),api(`captures/${g}`),api(`items/${g}/notes`),api(`items/${g}/requests`),api(`plan/${g}`),api(`skim/${g}`)]);
-    st.ann=a.annotations; st.caps=c.captures; st.notes=n.items; st.reqs=r.items; st.skim=sk.skim;
+    st.ann=a.annotations; st.caps=c.captures.filter(x=>!x.recycled); st.binned=c.captures.filter(x=>x.recycled); st.notes=n.items; st.reqs=r.items; st.skim=sk.skim;
     if(!planDirty) st.plan=pl.plan||{moments:[],status:"draft"};
     const gt=st.plan.gameType||$("#gtype").value.trim();
     if(document.activeElement!==$("#gtype")) $("#gtype").value=gt;
@@ -844,7 +850,7 @@ async function grabMed(v){
 async function storeCapture(t, reasons, extra={}, v=probe){
   if(!online){ showKey(true); return false; }
   const id=extra.id||capId(t);
-  if(st.caps.some(c=>c.id===id)) return false;
+  if(st.caps.some(c=>c.id===id)||(st.binned||[]).some(c=>c.id===id)) return false;   // never re-take a shot you recycled
   await st.upgradeP;   // older evidence is numbered first, so it keeps the lower exhibit numbers
   const capturedAt=new Date().toISOString();
   const {blob,w,h}=await grabBlob(v); const med=await grabMed(v);
@@ -914,15 +920,32 @@ $("#stopCap").onclick=()=>st.stopCap=true;
 function renderThumbs(){
   const box=$("#thumbs"); box.textContent="";
   $("#capCount").textContent = st.caps.length?`(${st.caps.length})`:"";
-  if(!st.caps.length){ box.appendChild(el("div","empty","None yet for this game.")); return; }
-  for(const cp of st.caps){
+  const bin=st.binned||[], showBin=st.showBin&&bin.length;
+  $("#binToggle").hidden=!bin.length; $("#binToggle").textContent=showBin?"Back to screenshots":`Recycle bin (${bin.length})`;
+  const list=showBin?bin:st.caps;
+  if(!list.length){ box.appendChild(el("div","empty","None yet for this game.")); return; }
+  for(const cp of list){
+    const wrap=el("div","thumbwrap");
     const b=el("button","thumb"); b.title=`${cp.file||cp.id}\n${cp.clock} · ${(cp.reasons||[]).join(", ")}${cp.run?" · "+cp.run:""}`;
     const img=new Image(); img.alt=""; thumbSrc(cp.id).then(u=>img.src=u).catch(()=>{}); b.appendChild(img);
     const dot=el("i","r"); dot.style.background=CAT[catOf(cp)]?.c||COL.claude; b.appendChild(dot);
     b.appendChild(el("span",null,(cp.seq?"#"+String(cp.seq).padStart(4,"0")+" ":"")+cp.clock+" "+(cp.reasons||[]).join("+")));
     b.onclick=()=>{ vid.currentTime=cp.t; vid.pause(); draw(); };
-    box.appendChild(b);
+    const act=el("button","binbtn",showBin?"↺":"🗑");
+    act.title=showBin?"Restore this screenshot":"Recycle this screenshot"; act.setAttribute("aria-label",act.title);
+    act.onclick=e=>{ e.stopPropagation(); recycleShot(cp,!showBin); };
+    wrap.append(b,act); box.appendChild(wrap);
   }
+}
+$("#binToggle").onclick=()=>{ st.showBin=!st.showBin; renderThumbs(); };
+// Recycle = hide, never erase: the image, its exhibit number and its custody record all stay, marked "recycled".
+async function recycleShot(cp,on){
+  if(!online){ showKey(true); return; }
+  const name=cp.file||`${cp.clock} screenshot`;
+  if(on && !confirm(`Are you sure you want to delete this screenshot?\n\n${name}\n\nIt moves to the Recycle bin (under the screenshots), where you can restore it. Its exhibit number is never reused.`)) return;
+  try{ await api(`recycle/${encodeURIComponent(st.gid)}/${encodeURIComponent(cp.id)}`,{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify(on?{}:{restore:true})});
+    toast(on?"Moved to the Recycle bin.":"Restored."); if(!on && !(st.binned||[]).some(x=>x.id!==cp.id)) st.showBin=false; await load(); }
+  catch(e){ toast("Couldn't "+(on?"recycle":"restore")+": "+e.message); }
 }
 
 // ---------- plan (stage 1 brief, 3 moments, 4 collect) ----------
@@ -1300,7 +1323,7 @@ $("#evZip").onclick=async()=>{
       "video fingerprint, source file, capture date-time group (Zulu), SHA-256 of the image bytes, who placed it, priority, run, protocol and size.",
       "", `Files in this ZIP: ${items.length - bad.filter(b=>/could not/.test(b)).length}. Every image's SHA-256 was checked against its record while exporting.`,
       bad.length?"PROBLEMS:\n"+bad.map(b=>"  "+b).join("\n"):"All hashes matched.",
-      skipped.length?`\nNot included: ${skipped.length} superseded or void record(s). They stay in the log; a superseded image was replaced by a redone one.`:""].join("\r\n");
+      skipped.length?`\nNot included: ${skipped.length} recycled, superseded or void record(s). They stay in the log; recycled ones can be restored on the site, and a superseded image was replaced by a redone one.`:""].join("\r\n");
     zip.add(dir+"README.txt",new TextEncoder().encode(readme),new Date());
     $("#evMsg").textContent="Building the ZIP…";
     saveBlob(zip.blob(),`${gid}_evidence_${now.slice(0,10)}.zip`);

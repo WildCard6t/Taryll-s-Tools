@@ -211,4 +211,22 @@ export async function upgradeGame(game, budgetMs = 6000) {
   if (!remaining) await s.setJSON(`evstate/${game}`, { upgradedAt: new Date().toISOString(), records: RECORDS_VERSION });
   return { done: !remaining, numbered, remaining };
 }
+// Recycle bin: a screenshot is hidden, never erased. Its exhibit number stays retired with it, its custody records
+// (full frame and crops) say "recycled" with who and when, and restore puts everything back to "active".
+export async function setRecycled(game, id, on, by = "Terrell") {
+  const s = store(), key = `capmeta/${game}/${id}`, meta = await s.get(key, { type: "json" });
+  if (!meta) return null;
+  const at = new Date().toISOString();
+  const next = { ...meta }; if (on) next.recycled = { at, by }; else delete next.recycled;
+  await s.setJSON(key, next);
+  if (meta.seq) {
+    const { blobs } = await s.list({ prefix: `custody/${game}/${pad(meta.seq)}_` });
+    for (const b of blobs) {
+      const r = await s.get(b.key, { type: "json" }); if (!r || r.status === "void" || r.status === "superseded") continue;
+      const line = on ? `Recycled by ${by} ${dtg(at)}.` : `Restored by ${by} ${dtg(at)}.`;
+      await s.setJSON(b.key, { ...r, status: on ? "recycled" : "active", note: `${r.note ? r.note + " " : ""}${line}` });
+    }
+  }
+  return next;
+}
 export const isUpgraded = async (game) => !!(await getJSON(`evstate/${game}`));

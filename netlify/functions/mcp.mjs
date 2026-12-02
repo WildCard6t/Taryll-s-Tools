@@ -24,13 +24,14 @@ function buildServer() {
   server.tool("list_captures",
     "Director's Cut: list a game's screenshots in time order — id, exhibit, forensic file name, video time t (seconds), clock (mm:ss.s), category (sweep / change / request / manual or a moment category incl. build, capture, sea), momentId, phase (before / at / after for a Build's three shots) and protocol version. Optional time window. Read-only.",
     { game, from: z.number().optional().describe("Start of window, video seconds"), to: z.number().optional().describe("End of window, video seconds"),
-      reason: z.string().optional().describe("Only shots taken for this reason") },
-    async ({ game, from, to, reason }) => {
-      let caps = await listCaptures(game);
+      reason: z.string().optional().describe("Only shots taken for this reason"),
+      includeRecycled: z.boolean().optional().describe("Also list shots Terrell put in the recycle bin (hidden by default)") },
+    async ({ game, from, to, reason, includeRecycled }) => {
+      let caps = (await listCaptures(game)).filter((c) => includeRecycled || !c.recycled);
       if (from != null) caps = caps.filter((c) => c.t >= from);
       if (to != null) caps = caps.filter((c) => c.t <= to);
       if (reason) caps = caps.filter((c) => (c.reasons || []).includes(reason));
-      return text({ game, count: caps.length, captures: caps.map(({ id, t, clock, reasons, category, by, priority, momentId, phase, protocol, w, h, diff, exhibit, file }) => ({ id, exhibit, file, t, clock, category, by, priority, momentId, phase: phase || undefined, reasons, protocol, w, h, diff })) });
+      return text({ game, count: caps.length, captures: caps.map(({ id, t, clock, reasons, category, by, priority, momentId, phase, protocol, w, h, diff, exhibit, file, recycled }) => ({ id, exhibit, file, t, clock, category, by, priority, momentId, phase: phase || undefined, reasons, protocol, w, h, diff, recycled: recycled || undefined })) });
     });
 
   server.tool("get_captures",
@@ -170,7 +171,7 @@ function buildServer() {
     "Director's Cut records: the evidence log for a game, one row per filed item in exhibit order (CSV). Every screenshot, crop, skim sheet and HUD strip has a forensic " +
     "file name <GAME>_<seq>_t<videotime>_<category>_<region>.jpg (seq = exhibit number, never reused; region full | crop region id | sheet | hud) and a chain-of-custody record: " +
     "video time, capture date-time group (Zulu), video fingerprint, source file, SHA-256 of the image bytes, why taken, placed by (auto / Claude / Terrell), priority, run, protocol, size. " +
-    "status: active, superseded (a redone skim sheet or HUD strip) or void (a retired number). ref is the capture id to use with get_captures / get_crops. " +
+    "status: active, recycled (Terrell put it in the recycle bin; leave it out of analysis), superseded (a redone skim sheet or HUD strip) or void (a retired number). ref is the capture id to use with get_captures / get_crops. " +
     "HUD strips stack one HUD crop per second (time printed on each row) for reading troops, max and +/s. Optional filters. Read-only.",
     { game, from: z.number().optional().describe("Start of window, video seconds"), to: z.number().optional().describe("End of window, video seconds"),
       kind: z.enum(["capture", "crop", "skim", "hud"]).optional(), format: z.enum(["csv", "json"]).optional().describe("csv (default) or json") },
