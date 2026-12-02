@@ -217,18 +217,35 @@ export async function upgradeGame(game, budgetMs = 6000) {
 //   <GAME>/bin/     items Terrell recycled (kept, restorable)
 //   <GAME>/_retired       superseded / void numbers (listed, no file)
 //   <GAME>/<GAME>_evidence_log.csv, README.txt
-export const FOLDERS = { capture: "1_frames", crop: "2_closeups", skim: "3_skim", hud: "4_hud" };
+// One folder per capture type (2026-12-02). Folders are a view: the files, exhibit numbers, names and hashes never change,
+// so moving a type to its own folder needs no renaming and no new custody entry. The type is also in every file name.
+export const FOLDER_LIST = ["1_sweep", "2_change", "3_moments", "4_manual", "5_requests", "6_stitch", "7_closeups", "8_skim", "9_hud"];
+const MOMENT_CATS = ["decision", "outcome", "threat", "opportunity", "check", "build", "capture", "sea"];
+export function typeFolder(r) {
+  if (r.kind === "crop") return "7_closeups";
+  if (r.kind === "skim") return "8_skim";
+  if (r.kind === "hud") return "9_hud";
+  const reasons = String(r.reasons || ""), cat = r.category || "";
+  if (/\bsweep\b/.test(reasons) || cat === "sweep") return "1_sweep";
+  if (cat === "change") return "2_change";
+  if (cat === "manual") return "4_manual";
+  if (cat === "request") return "5_requests";
+  if (cat === "stitch") return "6_stitch";
+  if (MOMENT_CATS.includes(cat)) return "3_moments";
+  return "3_moments";
+}
+export const FOLDERS = { capture: "1_sweep", crop: "7_closeups", skim: "8_skim", hud: "9_hud" };   // kept for older callers
 export function buildTree(game, recs, plan) {
-  const folderOf = (r) => (r.status === "recycled" ? "bin" : r.status === "superseded" || r.status === "void" ? "_retired" : FOLDERS[r.kind] || "other");
-  const items = recs.map((r) => ({ path: `${game}/${folderOf(r)}/${r.file || r.exhibit + "_" + r.region}`, folder: folderOf(r), file: r.file || null,
+  const folderOf = (r) => (r.status === "recycled" ? "bin" : r.status === "superseded" || r.status === "void" ? "_retired" : typeFolder(r));
+  const items = recs.map((r) => ({ path: `${game}/${folderOf(r)}/${r.file || r.exhibit + "_" + r.region}`, folder: folderOf(r), home: typeFolder(r), file: r.file || null,
     exhibit: r.exhibit, seq: r.seq, region: r.region, kind: r.kind, status: r.status, t: r.t ?? null, clock: r.clock || "", category: r.category || "",
     phase: r.phase || "", momentId: r.momentId || "", by: r.by || "", priority: r.priority ?? null, sha256: r.sha256 || "", bytes: r.bytes || 0,
     w: r.w || 0, h: r.h || 0, dtg: r.dtg || "", note: r.note || "", ref: r.ref || "" }));
-  const order = ["1_frames", "2_closeups", "3_skim", "4_hud", "bin", "_retired", "other"];
+  const order = [...FOLDER_LIST, "bin", "_retired", "other"];
   const folders = order.map((name) => ({ name, items: items.filter((i) => i.folder === name).map((i) => i.path) })).filter((f) => f.items.length);
   // links between items: crop -> its frame; a Build's before -> at -> after; decision -> outcome (plan pairs); redone -> replaced
   const links = [], byPath = Object.fromEntries(items.map((i) => [i.path, i]));
-  const frameOf = Object.fromEntries(items.filter((i) => i.kind === "capture").map((i) => [i.seq, i.path]));
+  const frameOf = Object.fromEntries(items.filter((i) => i.kind === "capture" && i.status !== "void").map((i) => [i.seq, i.path]));
   for (const i of items) if (i.kind === "crop" && frameOf[i.seq]) links.push({ type: "closeup-of", from: i.path, to: frameOf[i.seq] });
   const frames = items.filter((i) => i.kind === "capture" && i.momentId);
   const byMoment = {}; for (const f of frames) (byMoment[f.momentId] ||= []).push(f);

@@ -509,6 +509,7 @@ body.dragging::after{content:"Drop the video to open it";position:fixed;inset:10
     <button class="twicon" id="twIn" title="Zoom in" aria-label="Zoom in">+</button>
     <span class="twsep"></span>
     <button class="twicon" id="twExport" title="Export the view as one picture (also saved for Claude)" aria-label="Export picture">⇩</button>
+    <button class="twicon" id="twCapture" title="Capture now: a screenshot at the playhead, filed in 4_manual (key C)" aria-label="Capture now">◉</button>
     <span class="twsep"></span>
     <span id="twStageBar" class="twstagebar"></span>
     <span class="sp"></span>
@@ -1697,7 +1698,8 @@ $("#evZip").onclick=async()=>{
 };
 
 // ---------- evidence room: big timeline + folder tree + custody inspector (same tree Claude gets) ----------
-const ROOM_ROWS=[["1_frames","Frames"],["2_closeups","Close-ups"],["3_skim","Skim sheets"],["4_hud","HUD strips"],["bin","Bin"],["_retired","Retired"]];
+const ROOM_ROWS=[["1_sweep","Sweep"],["2_change","Change"],["3_moments","Moments"],["4_manual","Manual"],["5_requests","Requests"],["6_stitch","Stitch"],["7_closeups","Close-ups"],["8_skim","Skim sheets"],["9_hud","HUD strips"],["bin","Bin"],["_retired","Retired"]];
+const LEGACY_FOLDERS=["1_frames","2_closeups","3_skim","4_hud"];   // the layout before 2026-12-02 (PC copies are moved out of these)
 const LINK_COL={"stitch":"#c9b8ff","closeup-of":"rgba(139,151,164,.55)","build-before":"#ff5fd2","build-after":"#ff5fd2","decision-outcome":"#ffba30","replaced-by":"rgba(139,151,164,.8)"};
 const room={tree:null, sel:null, marks:[]};
 const catColor=c=>({skim:"#8b97a4",hud:"#40d6ff"})[c]||CAT[c]?.c||"#8b97a4";
@@ -1876,8 +1878,9 @@ async function pcSync(interactive){
       if(await has(dir,it.file,it.bytes)) kept++;
       else { const buf=await (await api(`evidence/${g}/file/${encodeURIComponent(it.file)}`)).arrayBuffer(); await write(dir,it.file,buf); wrote++; }
       // keep one copy only: a recycled item leaves its normal folder, a restored one leaves bin
-      const other=it.folder==="bin"?({capture:"1_frames",crop:"2_closeups",skim:"3_skim",hud:"4_hud"})[it.kind]:"bin";
-      try{ const od=await gameDir.getDirectoryHandle(other); await od.removeEntry(it.file); moved++; }catch{}
+      // keep one copy only: drop it from the bin / its type folder (whichever it isn't in now) and from the old folder layout
+      for(const other of [...new Set([it.folder==="bin"?it.home:"bin", ...LEGACY_FOLDERS])]){ if(!other||other===it.folder) continue;
+        try{ const od=await gameDir.getDirectoryHandle(other); await od.removeEntry(it.file); moved++; }catch{} }
       if(k%10===0) say(`Saving ${gid} to your PC: ${k+1}/${items.length}…`);
     }
     await write(gameDir,`${gid}_evidence_log.csv`,await (await api(`evidence/${g}/csv`)).blob());
@@ -1885,7 +1888,8 @@ async function pcSync(interactive){
     // where the capture got to, kept in the game's own folder too (not only in this browser)
     await write(gameDir,"progress.json",JSON.stringify({game:gid, checkpoint:ls.get("tt_ckpt_"+gid)||null, savedAt:new Date().toISOString()},null,1));
     await write(gameDir,"README.txt",[`Evidence for ${gid}, kept in sync by Director's Cut (throw.tools).`,"",`Names: ${T.naming}`,
-      "1_frames = full screenshots · 2_closeups = region crops of those frames · 3_skim = 1 fps contact sheets · 4_hud = HUD strips, one row per second",
+      "One folder per capture type: 1_sweep (every N s) · 2_change (screen changed) · 3_moments (decision, outcome, threat, opportunity, check, build, capture, sea) · 4_manual (Capture now / S key) · 5_requests (your capture windows) · 6_stitch (resumed run joins) · 7_closeups (region crops) · 8_skim (1 fps contact sheets) · 9_hud (HUD strips, one row per second)",
+      "File names carry the type too: <GAME>_<exhibit>_t<seconds>_<type>_<region>.jpg",
       "bin = shots you recycled on the site (restore them there) · evidence_tree.json = folders + links (close-up of, build before/after, decision -> outcome)",
       `${gid}_evidence_log.csv = chain of custody for every item (time, fingerprint, SHA-256, who placed it).`,"",`Last synced ${new Date().toISOString()}`].join("\r\n"));
     say(`Saved to your PC folder "${h.name}\\${gid}": ${wrote} new file${wrote===1?"":"s"}, ${kept} already there${moved?`, ${moved} moved`:""}.`);
@@ -2209,12 +2213,13 @@ function twHoverTime(x,t){ let m=document.querySelector("#twInner .rulerhot"); i
   if(!m){ m=el("div","rulerhot"); $("#twInner").append(m); } m.style.left=x+"px"; m.textContent=fmt(t); }
 // playhead follows the mouse with a teal time chip (editor style)
 function twPlayhead(x){ const inner=$("#twInner"); let ln=inner.querySelector(".playhead"), chip=inner.querySelector(".playchip");
-  if(x==null||x<170){ ln?.remove(); chip?.remove(); return; } if(!ln){ ln=el("div","playhead"); chip=el("div","playchip"); inner.append(ln,chip); }
+  if(x==null||x<170){ ln?.remove(); chip?.remove(); return; } TW.playT=Math.max(0,Math.min(TW.dur,(x-170)/TW.pps)); if(!ln){ ln=el("div","playhead"); chip=el("div","playchip"); inner.append(ln,chip); }
   ln.style.left=x+"px"; ln.style.height=inner.offsetHeight+"px"; chip.style.left=x+"px"; chip.textContent=fmt((x-170)/TW.pps).replace(/\.0$/,""); }
 // level of detail: small copy when the picture is small, the original file once it is big on screen; PC folder first (free), else the site
 async function twSrc(c,wantFull){
   if(wantFull && c.file){ try{ const h=await pcRoot(); if(h && (await h.queryPermission({mode:"readwrite"}))==="granted"){
-      const f=await (await (await (await h.getDirectoryHandle(st.gid)).getDirectoryHandle("1_frames")).getFileHandle(c.file)).getFile(); return URL.createObjectURL(f); } }catch{} }
+      const folder=(TW.tree&&Object.values(TW.tree.items).find(x=>x.ref===c.id&&x.kind==="capture")?.folder)||"1_sweep";
+      const f=await (await (await (await h.getDirectoryHandle(st.gid)).getDirectoryHandle(folder)).getFileHandle(c.file)).getFile(); return URL.createObjectURL(f); } }catch{} }
   const r=await api(`image/${encodeURIComponent(st.gid)}/${c.id}/${wantFull?"full":"med"}`); return URL.createObjectURL(await r.blob());
 }
 async function twLoad(b,show){
@@ -2276,6 +2281,16 @@ $("#twScroll").addEventListener("scroll",()=>twStatus());
 $("#twScroll").addEventListener("mousemove",e=>{ const r=$("#twScroll").getBoundingClientRect(); twPlayhead(e.clientX-r.left+$("#twScroll").scrollLeft); });
 $("#twScroll").addEventListener("mouseleave",()=>twPlayhead(null));
 $("#twToRoom").onclick=()=>{ $("#twClose").click(); openRoom(); };
+// Capture now: a manual screenshot at the playhead (the last time the teal line pointed at), filed in 4_manual
+async function twCaptureNow(){
+  if(!needVideo()) return; const t=+(TW.playT ?? vid.currentTime ?? 0).toFixed(1);
+  try{ await seek(probe,t); const ok=await storeCapture(t,["manual"],{category:"manual",by:"you",priority:2});
+    toast(ok?`Captured ${fmt(t)} into 4_manual.`:`There is already a shot at ${fmt(t)}.`);
+    TW.caps=st.caps.filter(c=>!c.recycled).slice().sort((a,b)=>a.t-b.t); try{ TW.tree=(await api(`evidence/${encodeURIComponent(st.gid)}/tree`)).tree; }catch{} renderTw(); renderThumbs(); draw(); }
+  catch(e){ toast("Capture failed: "+(e.message||e.code)); }
+}
+$("#twCapture").onclick=()=>twCaptureNow();
+addEventListener("keydown",e=>{ if($("#tw").hidden||!$("#viewer").hidden||/INPUT|TEXTAREA|SELECT/.test(e.target.tagName)) return; if(e.key==="c"||e.key==="C"){ e.preventDefault(); twCaptureNow(); } });
 $("#twScroll").addEventListener("wheel",e=>{ if(e.ctrlKey||e.metaKey){ e.preventDefault(); const r=$("#twScroll").getBoundingClientRect(); setTwZoom(TW.pps*(e.deltaY<0?1.25:0.8), e.clientX-r.left); }
   else if(!e.shiftKey && Math.abs(e.deltaY)>Math.abs(e.deltaX) && $("#twInner").offsetHeight<=$("#twScroll").clientHeight+4){ e.preventDefault(); $("#twScroll").scrollLeft+=e.deltaY; } },{passive:false});
 addEventListener("resize",()=>{ if(!$("#tw").hidden) renderTw(); });

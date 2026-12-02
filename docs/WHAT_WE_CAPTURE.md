@@ -30,7 +30,7 @@ Shape = who (thin line auto, bar Claude, ring Terrell). Height = priority 1-4.
 exhibit, file, game, seq, region, kind (capture/crop/skim/hud), status (active/recycled/superseded/void), t, clock, category, reasons, by (auto/Claude/Terrell), priority, run, protocol (e.g. `v2 sweep=8`), dtg (Zulu), capturedAt, videoFp, source, sha256, w, h, bytes, ref, momentId, phase, parent, note, recordedAt.
 
 ## Folders (site tree, PC folder, ZIP)
-`<GAME>/1_frames`, `2_closeups`, `3_skim`, `4_hud`, `bin` (recycled), `_retired` (superseded/void), plus `<GAME>_evidence_log.csv`, `evidence_tree.json`, `progress.json`, `README.txt`. Links: closeup-of, build-before, build-after, decision-outcome, replaced-by, stitch.
+One folder per capture type (since 2026-12-02): `<GAME>/1_sweep`, `2_change`, `3_moments` (decision, outcome, threat, opportunity, check, build, capture, sea), `4_manual` (Capture now, S key), `5_requests` (capture windows), `6_stitch`, `7_closeups` (region crops), `8_skim`, `9_hud`, `bin` (recycled), `_retired` (superseded/void). Folders are a view: exhibit numbers, names and hashes never change when the folder layout changes. Before 2026-12-02 the layout was `1_frames`, `2_closeups`, `3_skim`, `4_hud`; the PC folder sync moves copies out of those. Each game folder also holds `<GAME>_evidence_log.csv`, `evidence_tree.json`, `progress.json`, `README.txt`. Links: closeup-of, build-before, build-after, decision-outcome, replaced-by, stitch.
 
 ## Other records
 - Plan (moments, brief, buildAfter, recipe {name, track, proto, windows, reads, regions, hud})
