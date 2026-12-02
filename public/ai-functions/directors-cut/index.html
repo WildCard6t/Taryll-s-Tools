@@ -122,8 +122,21 @@ button{cursor:pointer}
 .gcard small{color:var(--dim);font:11.5px/1.35 var(--f-mono);overflow-wrap:anywhere}
 .gcard .st{font:600 12px/1.3 var(--f-mono)}
 .gcard.add{place-items:center;min-height:180px;border-style:dashed;font:700 18px var(--f-head);text-transform:uppercase;color:var(--you)}
-.thumbwrap{position:relative}
-.thumbwrap .binbtn{position:absolute;top:3px;left:3px;width:24px;height:24px;border-radius:4px;border:1px solid var(--line);background:rgba(13,16,20,.85);font-size:13px;line-height:1;padding:0;opacity:0;transition:opacity .12s}
+.side{display:none}
+body.studio .bay{grid-template-columns:220px minmax(0,1fr) 380px}
+body.studio .side{display:flex;flex-direction:column;gap:8px;background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:10px;max-height:calc(100vh - 80px);overflow:auto}
+body.studio #tl{height:340px}
+body.studio #studioBtn{background:var(--you);color:#1a1205;border-color:var(--you)}
+@media (max-width:1200px){body.studio .bay{grid-template-columns:minmax(0,1fr) 360px} body.studio .side{display:none}}
+.sidegames{display:grid;gap:6px}
+.sg{display:grid;grid-template-columns:64px 1fr;gap:6px;align-items:center;background:var(--panel2);border:1px solid var(--line);border-radius:5px;padding:4px;cursor:pointer;text-align:left;color:inherit}
+.sg.cur{border-color:var(--you)} .sg:hover{border-color:var(--dim)}
+.sg .im{aspect-ratio:16/9;background:#000 center/cover;border-radius:3px}
+.sg b{font:700 14px/1 var(--f-head)} .sg small{display:block;color:var(--dim);font:10.5px/1.3 var(--f-mono)}
+.win{display:flex;gap:6px;flex-wrap:wrap;align-items:center;padding:6px;border:1px solid var(--line);border-radius:5px;background:var(--panel2);font-size:13px}
+.win input{width:62px;font-size:12.5px;padding:3px 5px}
+.win input.why{flex:1 1 120px;width:auto}
+.thumbwrap{position:relative}.thumbwrap .binbtn{position:absolute;top:3px;left:3px;width:24px;height:24px;border-radius:4px;border:1px solid var(--line);background:rgba(13,16,20,.85);font-size:13px;line-height:1;padding:0;opacity:0;transition:opacity .12s}
 .thumbwrap:hover .binbtn,.thumbwrap .binbtn:focus-visible{opacity:1}
 @media (hover:none){.thumbwrap .binbtn{opacity:.9}}
 .thumbwrap .binbtn:hover{border-color:var(--p1)}
@@ -184,6 +197,8 @@ body.dragging::after{content:"Drop the video to open it";position:fixed;inset:10
   <span class="chip">folder <b id="gidChip">—</b></span>
   <select id="gamePick" aria-label="Saved games" hidden><option value="">Saved games…</option></select>
   <button class="btn" id="topGames" title="Every game: open one, see where it stopped, or add a new one">Game history</button>
+  <button class="btn cyan" id="topRoom" title="Every screenshot, filed: timeline, folders, custody">Evidence room</button>
+  <button class="btn" id="studioBtn" title="Editor-style layout: games, big multi-track timeline, recipe">Studio</button>
   <button class="chip" id="pcChip" title="Where your evidence is kept on this PC">PC folder: off</button>
   <span class="chip">protocol <b id="protoChip">v2</b></span>
   <span id="status">No video loaded</span>
@@ -191,6 +206,10 @@ body.dragging::after{content:"Drop the video to open it";position:fixed;inset:10
 </div>
 
 <div class="bay">
+  <aside class="side" id="studioSide" aria-label="Games">
+    <div class="row" style="justify-content:space-between"><h3 style="margin:0">Games</h3><button class="btn" id="sideAdd" style="padding:3px 8px">+ New</button></div>
+    <div id="sideGames" class="sidegames"></div>
+  </aside>
   <section class="stage">
     <label class="drop" id="drop">
       <h2>Open a game recording</h2>
@@ -202,6 +221,7 @@ body.dragging::after{content:"Drop the video to open it";position:fixed;inset:10
       </ol>
       <div class="row"><span class="btn primary">Choose video…</span><span class="empty">or drag the file from File Explorer onto this page. Name it like <code>G02_…mp4</code> to set the folder.</span></div>
       <div class="warn" id="pickWarn" hidden></div>
+      <div class="row"><button type="button" class="btn cyan" id="dropRoom">Open the evidence room</button><button type="button" class="btn" id="dropGames">Pick a saved game</button></div>
       <input type="file" id="file" accept="video/*" hidden>
     </label>
 
@@ -243,6 +263,7 @@ body.dragging::after{content:"Drop the video to open it";position:fixed;inset:10
   <aside class="rack">
     <div class="tabs" role="tablist">
       <button role="tab" aria-selected="true" data-tab="plan">Plan</button>
+      <button role="tab" aria-selected="false" data-tab="recipe">Recipe</button>
       <button role="tab" aria-selected="false" data-tab="cap">Baseline</button>
       <button role="tab" aria-selected="false" data-tab="chat">Chat</button>
       <button role="tab" aria-selected="false" data-tab="notes">Notes</button>
@@ -274,8 +295,24 @@ body.dragging::after{content:"Drop the video to open it";position:fixed;inset:10
       <div class="runrep" id="colReport" hidden></div>
     </div>
 
-    <div class="pane" data-pane="cap" hidden>
-      <h3>Baseline protocol v2</h3>
+    <div class="pane" data-pane="recipe" hidden>
+      <div class="empty">What to capture for this game. Set it, press <b>Run</b>, and the shots land on the tracks as they are taken. Run again to add more; it skips what's already done and you can always continue where it stopped.</div>
+      <h3>Saved recipes</h3>
+      <div class="row"><select id="rcpPick" aria-label="Saved recipes"><option value="">Load a saved recipe…</option></select><input type="text" id="rcpName" placeholder="name, e.g. roworld-standard" size="16"><button class="btn" id="rcpSave">Save recipe</button></div>
+      <h3>Baseline</h3>
+      <div class="proto" id="rcpProto">Sweep every <input class="pv" data-k="sweep" aria-label="Sweep interval, seconds"> s · check change every <input class="pv" data-k="step" aria-label="Change check interval, seconds"> s · threshold <input class="pv" data-k="diff" aria-label="Change threshold"> · gap <input class="pv" data-k="gap" aria-label="Minimum gap, seconds"> s<br>JPEG <input class="pv" data-k="q" aria-label="JPEG quality"> % · up to <input class="pv wide" data-k="maxW" aria-label="Maximum width"> px wide</div>
+      <h3>Capture windows</h3>
+      <div class="empty">Extra shots in a stretch of the video, e.g. every 1 s through a fight. They appear on the "Yours" track.</div>
+      <div id="rcpWins" class="moms"></div>
+      <div class="row"><button class="btn" id="rcpAddWin">+ Add window</button><button class="btn" id="rcpAddWinHere">+ Window at playhead (±15 s)</button></div>
+      <h3>Extras</h3>
+      <label class="row" style="gap:6px"><input type="checkbox" id="rcpHud"> HUD strip every 1 s after the run</label>
+      <div class="row"><button class="btn cyan" id="rcpRun">Run recipe</button><button class="btn primary" id="rcpCont" hidden>Continue</button><button class="btn" id="rcpStop" hidden>Stop</button></div>
+      <div class="progress"><div id="rcpBar"></div></div>
+      <div class="empty" id="rcpMsg"></div>
+    </div>
+
+    <div class="pane" data-pane="cap" hidden>      <h3>Baseline protocol v2</h3>
       <div class="proto">
         <b>Sweep</b> one shot every <input class="pv" data-k="sweep" aria-label="Sweep interval, seconds"> s, plus the first and last frame<br>
         <b>Change</b> checks every <input class="pv" data-k="step" aria-label="Change check interval, seconds"> s and takes a shot when the screen changes by ≥ <input class="pv" data-k="diff" aria-label="Change threshold, 0 to 255"> (0–255 scale), at least <input class="pv" data-k="gap" aria-label="Minimum gap between change shots, seconds"> s apart<br>
@@ -581,7 +618,7 @@ function sizeScreen(){
   screen.style.width = w+"px"; screen.style.height = (w/ar)+"px";
   const dpr = Math.min(2, window.devicePixelRatio||1);
   ov.width = Math.round(w*dpr); ov.height = Math.round(w/ar*dpr);
-  const tl=$("#tl"); tl.width = Math.round(tl.clientWidth*dpr); tl.height = Math.round(170*dpr);
+  const tl=$("#tl"); tl.width = Math.round(tl.clientWidth*dpr); tl.height = Math.round((tl.clientHeight||170)*dpr);
 }
 window.addEventListener("resize", () => { sizeScreen(); draw(); });
 
@@ -600,7 +637,8 @@ async function load(){
     if(gt && /^[A-Za-z0-9_-]+$/.test(gt)){ try{ st.profile=(await api(`profile/${encodeURIComponent(gt)}`)).profile; }catch{} }
     if(st.still){ st.dur=Math.max(1, st.skim?.duration||0, ...st.caps.map(c=>c.t), ...(st.plan?.moments||[]).map(m=>m.t), ...(st.ann?.notes||[]).map(n=>n.t1||0))+0.5; showStill(); sizeScreen(); }
     if(gt && /^[A-Za-z0-9_-]+$/.test(gt)){ try{ st.hudbox=(await api(`hudbox/${encodeURIComponent(gt)}`)).hudbox; }catch{} }
-    renderAnnInfo(); renderThumbs(); renderNotes(); renderMsgs(); renderPlan(); renderHud(); renderResume(); draw();
+    renderAnnInfo(); renderThumbs(); renderNotes(); renderMsgs(); renderPlan(); renderHud(); renderResume(); renderRecipe(); draw();
+    if(studioOn() && st.sideFor!==st.gid){ st.sideFor=st.gid; renderSideGames(); }
     if(st.upgradedFor!==st.gid){ st.upgradedFor=st.gid; st.upgradeP=runUpgrade(st.gid); pcReadProgress(st.gid); }
   }catch(e){ if(e.code!=="unauthorized") toast("Couldn't load saved data: "+e.message); }
 }
@@ -850,7 +888,13 @@ function draw(){
 }
 function view(){ const span=st.dur/st.zoom; let a=(vid.currentTime||0)-span/2; a=Math.max(0,Math.min(st.dur-span,a)); return [a,span]; }
 const ROWS=["Moments","Captured","Claude","You","Conclusions"];
-function tlGeom(){ const tl=$("#tl"), W=tl.width, H=tl.height, d=W/(tl.clientWidth||1); const rh=(H-22*d)/ROWS.length; return {tl,W,H,d,rh,y0:i=>18*d+i*rh+3*d,hh:rh-6*d}; }
+// Studio: the Captured row splits into one track per category (colour = why, shape = who, height = priority)
+const TRACKS=[["Moments"],["Sweep",["sweep"]],["Change",["change"]],["Plan shots",["decision","outcome","threat","opportunity","check"]],["Build",["build"]],["Capture · Sea",["capture","sea"]],["Yours",["request","manual"]],["Stitch",["stitch"]],["Claude"],["You"],["Conclusions"]];
+const studioOn=()=>document.body.classList.contains("studio");
+const rowsNow=()=>studioOn()?TRACKS.map(r=>r[0]):ROWS;
+const RI=()=>studioOn()?{claude:8,you:9,concl:10}:{claude:2,you:3,concl:4};
+const capRow=cat=>{ if(!studioOn()) return 1; const i=TRACKS.findIndex(r=>r[1]&&r[1].includes(cat)); return i>0?i:1; };
+function tlGeom(){ const tl=$("#tl"), W=tl.width, H=tl.height, d=W/(tl.clientWidth||1); const rh=(H-22*d)/rowsNow().length; return {tl,W,H,d,rh,y0:i=>18*d+i*rh+3*d,hh:rh-6*d}; }
 function glyph(c,x,yb,hh,d,cat,by,prio,selected){
   const v=CAT[cat]||CAT.sweep, h=hh*({1:1,2:.78,3:.56,4:.36}[prio||3]);
   c.globalAlpha=v.a;
@@ -865,7 +909,7 @@ function drawTimeline(t){
   c.clearRect(0,0,W,H); if(!st.dur) return;
   const [a,span]=view(), X=tt=>(tt-a)/span*W;
   c.font=`600 ${11*d}px Barlow`; c.textBaseline="middle";
-  ROWS.forEach((n,i)=>{ c.fillStyle=i%2?"#171d24":"#131820"; c.fillRect(0,18*d+i*rh,W,rh); c.fillStyle="#6c7887"; c.fillText(n,4*d,18*d+i*rh+rh/2); });
+  rowsNow().forEach((n,i)=>{ c.fillStyle=i%2?"#171d24":"#131820"; c.fillRect(0,18*d+i*rh,W,rh); c.fillStyle="#6c7887"; c.fillText(n,4*d,18*d+i*rh+rh/2); });
   const stepOpts=[1,2,5,10,15,30,60,120,300]; const step=stepOpts.find(x=>span/x<=12)||600;
   c.fillStyle="#8b97a4"; c.font=`500 ${10.5*d}px JetBrains Mono, monospace`;
   for(let k=Math.ceil(a/step)*step;k<=a+span;k+=step){ const x=X(k); c.fillRect(x,12*d,1,6*d); c.fillText(fmt(k).replace(/\.0$/,""),x+3*d,8*d); }
@@ -874,7 +918,7 @@ function drawTimeline(t){
   for(const b of plan.blind||[]){ const x0=X(b.from), x1=X(b.to); c.save(); c.beginPath(); c.rect(x0,y0(0)-3*d,x1-x0,2*rh); c.clip();
     c.strokeStyle="rgba(255,72,72,.35)"; c.lineWidth=1*d; for(let x=x0-2*rh;x<x1;x+=7*d){ c.beginPath(); c.moveTo(x,y0(0)+2*rh); c.lineTo(x+2*rh,y0(0)-3*d); c.stroke(); } c.restore(); }
   // request windows (yours) in the Moments row
-  for(const r of st.reqs) for(const ru of r.rules||[]){ c.fillStyle="rgba(245,247,250,.12)"; c.fillRect(X(ru.from),y0(0),Math.max(2,X(ru.to)-X(ru.from)),hh); }
+  for(const ru of [...st.reqs.flatMap(r=>r.rules||[]),...recipeWindows()]){ c.fillStyle="rgba(245,247,250,.12)"; c.fillRect(X(ru.from),y0(0),Math.max(2,X(ru.to)-X(ru.from)),hh); }
   // decision -> outcome arcs
   const byId=Object.fromEntries((plan.moments||[]).map(m=>[m.id,m]));
   for(const m of plan.moments||[]){ const q=m.pair&&byId[m.pair]; if(!q) continue; const xa=X(m.t), xb=X(q.t), yb=y0(0)+hh;
@@ -889,17 +933,17 @@ function drawTimeline(t){
     if(m.category==="build"){ const L=BUILD_LETTER[m.buildType]||"O", lx=X(m.t)+7*d, ly=y0(0)+hh*.35;
       c.font=`800 ${12*d}px Barlow, sans-serif`; c.textAlign="left"; c.textBaseline="middle"; c.lineWidth=3*d; c.strokeStyle="#0d1014"; c.strokeText(L,lx,ly); c.fillStyle=CAT.build.c; c.fillText(L,lx,ly); } }
   // captured
-  for(const cp of st.caps) glyph(c,X(cp.t),y0(1)+hh,hh,d,catOf(cp),cp.by||(catOf(cp)==="request"||catOf(cp)==="manual"?"you":"auto"),cp.priority||(catOf(cp)==="sweep"?4:3),false);
+  for(const cp of st.caps) glyph(c,X(cp.t),y0(capRow(catOf(cp)))+hh,hh,d,catOf(cp),cp.by||(catOf(cp)==="request"||catOf(cp)==="manual"?"you":"auto"),cp.priority||(catOf(cp)==="sweep"?4:3),false);
   for(const sm of st.ann?.samples||[]){ const x=X(sm); c.fillStyle="rgba(64,214,255,.35)"; c.fillRect(x-.5*d,y0(1),1*d,hh*.3); }
   // Claude's overlay notes
-  for(const n of st.ann?.notes||[]){ if(n.kind==="good"||n.kind==="bad"){ c.fillStyle=n.kind==="good"?COL.good:COL.p[1]; c.font=`800 ${12*d}px Barlow`; c.textAlign="center"; c.fillText(n.kind==="good"?"✓":"✗",X(n.t0),y0(2)+hh/2); c.textAlign="left"; continue; }
-    if(n.kind==="path"){ c.fillStyle="rgba(176,124,255,.45)"; c.fillRect(X(n.t0),y0(2)+hh*.6,Math.max(3*d,X(n.t1)-X(n.t0)),hh*.4); continue; }
-    if(n.kind==="plan"){ c.fillStyle="rgba(255,186,48,.25)"; c.fillRect(X(n.t0),y0(2),Math.max(2,X(n.t1)-X(n.t0)),hh); continue; }
-    const p=n.priority||2; c.fillStyle=COL.kind[n.kind]||COL.p[p]; const yy=y0(2)+(p-1)*hh/4; c.fillRect(X(n.t0),yy,Math.max(3*d,X(n.t1)-X(n.t0)),hh/4-1); }
+  for(const n of st.ann?.notes||[]){ if(n.kind==="good"||n.kind==="bad"){ c.fillStyle=n.kind==="good"?COL.good:COL.p[1]; c.font=`800 ${12*d}px Barlow`; c.textAlign="center"; c.fillText(n.kind==="good"?"✓":"✗",X(n.t0),y0(RI().claude)+hh/2); c.textAlign="left"; continue; }
+    if(n.kind==="path"){ c.fillStyle="rgba(176,124,255,.45)"; c.fillRect(X(n.t0),y0(RI().claude)+hh*.6,Math.max(3*d,X(n.t1)-X(n.t0)),hh*.4); continue; }
+    if(n.kind==="plan"){ c.fillStyle="rgba(255,186,48,.25)"; c.fillRect(X(n.t0),y0(RI().claude),Math.max(2,X(n.t1)-X(n.t0)),hh); continue; }
+    const p=n.priority||2; c.fillStyle=COL.kind[n.kind]||COL.p[p]; const yy=y0(RI().claude)+(p-1)*hh/4; c.fillRect(X(n.t0),yy,Math.max(3*d,X(n.t1)-X(n.t0)),hh/4-1); }
   // you: notes + requests
-  for(const n of st.notes){ c.fillStyle=COL.you; c.fillRect(X(n.t0),y0(3)+hh*.25,Math.max(3*d,X(n.t1)-X(n.t0)),hh*.5); }
-  for(const r of st.reqs){ c.strokeStyle="#f5f7fa"; c.lineWidth=2*d; c.beginPath(); c.arc(X(r.t||0),y0(3)+hh/2,4*d,0,7); c.stroke(); }
-  for(const cc of st.ann?.conclusions||[]){ c.fillStyle=COL.white; c.fillRect(X(cc.t),y0(4),Math.max(3*d,X(cc.t+(cc.dur??6))-X(cc.t)),hh*.6); }
+  for(const n of st.notes){ c.fillStyle=COL.you; c.fillRect(X(n.t0),y0(RI().you)+hh*.25,Math.max(3*d,X(n.t1)-X(n.t0)),hh*.5); }
+  for(const r of st.reqs){ c.strokeStyle="#f5f7fa"; c.lineWidth=2*d; c.beginPath(); c.arc(X(r.t||0),y0(RI().you)+hh/2,4*d,0,7); c.stroke(); }
+  for(const cc of st.ann?.conclusions||[]){ c.fillStyle=COL.white; c.fillRect(X(cc.t),y0(RI().concl),Math.max(3*d,X(cc.t+(cc.dur??6))-X(cc.t)),hh*.6); }
   const px=X(t); c.fillStyle="#fff"; c.fillRect(px-1*d,0,2*d,H);
 }
 let dragging=false, tlDrag=null;
@@ -976,7 +1020,7 @@ async function saveRunReport(r,boxSel){
 }
 function buildPlan(onlyRules){
   const pts=new Map(); const add=(t,why)=>{ t=Math.round(Math.max(0,Math.min(st.dur-0.05,t))*10)/10; if(!pts.has(t)) pts.set(t,new Set()); pts.get(t).add(why); };
-  const rules = onlyRules || st.reqs.flatMap(r=>r.rules||[]);
+  const rules = onlyRules || [...st.reqs.flatMap(r=>r.rules||[]), ...recipeWindows()];   // Recipe windows count like your requests
   if(!onlyRules){
     for(let t=0;t<st.dur;t+=PROTO.step) add(t,"scan");
     for(let t=0;t<st.dur;t+=PROTO.sweep) add(t,"sweep");
@@ -1049,7 +1093,7 @@ async function runProtocol(onlyRules,resume){
       if(!bigDiff) warn.push(`No screen changes reached the threshold ${PROTO.diff}. If the game clearly changed, lower the threshold on this tab and run again.`);
       else if(bigDiff>scans*0.6) warn.push(`Most checks counted as a change, so the threshold ${PROTO.diff} may be too low for this video.`);
     }
-    const reqRules=onlyRules||st.reqs.flatMap(r=>r.rules||[]);
+    const reqRules=onlyRules||[...st.reqs.flatMap(r=>r.rules||[]),...recipeWindows()];
     if(reqRules.length) lines.push(`Requested windows: ${reqRules.length}, giving ${tot(C.request)} shots (${C.request.new} new).`);
     else if(!onlyRules) lines.push("Requested windows: none (ask Claude in Chat to add some).");
     if(resume){ lines.unshift(`Resumed at ${fmt(plan[k0]?.t||0)}, where the earlier run${resume.run?` (${resume.run})`:""} left off. It re-read the frame before (${fmt(stitch?.before??0)}) so change detection carried on as if unbroken${stitch?`, and filed a stitch pair at ${fmt(stitch.before)} / ${fmt(stitch.at)} to mark the join (${stitch.saved} new)`:""}. Shots before the join were not re-checked.`);
@@ -1352,7 +1396,7 @@ function protoTag(){ const v=protoVals(); const ch=Object.keys(PROTO_DEF).filter
 function setProto(k,val,save=true){
   const [lo,hi,stp]=PROTO_LIM[k]; let x=Math.round((+val)/stp)*stp; if(!isFinite(x)) x=PROTO_DEF[k]; x=+Math.min(hi,Math.max(lo,x)).toFixed(2);
   if(k==="q") PROTO.q=x/100; else PROTO[k]=x;
-  const inp=document.querySelector(`.pv[data-k="${k}"]`); if(inp){ inp.value=x; inp.classList.toggle("changed",x!==PROTO_DEF[k]); }
+  document.querySelectorAll(`.pv[data-k="${k}"]`).forEach(inp=>{ inp.value=x; inp.classList.toggle("changed",x!==PROTO_DEF[k]); });
   $("#protoChip").textContent=protoTag(); if(save) ls.set("tt_proto",protoVals());
 }
 { const saved=ls.get("tt_proto")||{}; for(const k of Object.keys(PROTO_DEF)) setProto(k, saved[k] ?? PROTO_DEF[k], false);
@@ -1761,6 +1805,74 @@ $("#dataAll").onclick=async()=>{ if(!online){ showKey(true); return; }
     box.replaceChildren(el("h3",null,`All games · ${games.length}`), table(["Game","Shots","Bin","Moments","Builds","Readings","Good","Costly"],rows.map(r=>{ const tr=el("tr"); r.forEach((v,i)=>tr.append(el("td",i?"num":"",String(v)))); if(r[0]!=="All"){ tr.style.cursor="pointer"; tr.onclick=()=>openGame(r[0]); } else tr.style.fontWeight="700"; return tr; })),
       el("div","empty","Click a game to open it. Refresh shows this game's detail again."));
   }catch(e){ box.replaceChildren(el("div","warn","Couldn't add up the games: "+e.message)); } };
+
+// ---------- Studio: editor-style layout (games | video + multi-track timeline | recipe) ----------
+function setStudio(on){ document.body.classList.toggle("studio",on); ls.set("tt_studio",on); sizeScreen(); draw(); if(on){ renderSideGames(); showTab("recipe"); } }
+function showTab(name){ document.querySelector(`.tabs button[data-tab="${name}"]`)?.click(); }
+$("#studioBtn").onclick=()=>setStudio(!studioOn());
+$("#topRoom").onclick=()=>openRoom();
+// buttons inside the drop box are inside its <label>: stop them opening the file dialog
+$("#dropRoom").onclick=e=>{ e.preventDefault(); e.stopPropagation(); openRoom(); };
+$("#dropGames").onclick=e=>{ e.preventDefault(); e.stopPropagation(); openGames(); };
+if(ls.get("tt_studio")) setTimeout(()=>setStudio(true),0);
+loadRecipeList();
+$("#sideAdd").onclick=()=>pickVideo();
+async function renderSideGames(){
+  if(!online||!studioOn()) return; const box=$("#sideGames");
+  let games=[]; try{ games=(await api("games/summary")).games; }catch{ return; }
+  box.textContent=""; if(!games.length) box.append(el("div","empty","No games yet. Press + New."));
+  for(const g of games){ const b=el("button","sg"+(g.game===st.gid?" cur":"")), im=el("div","im"), tx=el("div");
+    if(g.cover) api(`image/${encodeURIComponent(g.game)}/${g.cover}/med`).then(r=>r.blob()).then(x=>im.style.backgroundImage=`url(${URL.createObjectURL(x)})`).catch(()=>{});
+    const ck=ls.get("tt_ckpt_"+g.game);
+    tx.append(el("b",null,g.game), el("small",null,`${fmt(g.duration)} · ${g.shots} shots`), el("small",null,ck&&ck.t!=null?`⏸ stopped at ${fmt(ck.t)}`:g.lastRun?(g.lastRun.complete?"✓ complete":"⚠ partial"):"not run"));
+    b.append(im,tx); b.onclick=()=>{ if(g.game!==st.gid) openGame(g.game); }; box.append(b); }
+}
+
+// ---------- Recipe: what to capture for this game; saved per game (in its plan) and by name for reuse ----------
+const recipe=()=>{ st.plan=st.plan||{moments:[],status:"draft"}; st.plan.recipe=st.plan.recipe||{windows:[]}; return st.plan.recipe; };
+function recipeWindows(){ return (st.plan?.recipe?.windows||[]).filter(w=>w.to>w.from&&w.every>0); }
+function renderRecipe(){
+  const box=$("#rcpWins"); box.textContent=""; const r=st.plan?.recipe||{windows:[]};
+  $("#rcpHud").checked=r.hud??$("#hudAuto").checked; if(r.name&&document.activeElement!==$("#rcpName")) $("#rcpName").value=r.name;
+  if(!r.windows?.length) box.append(el("div","empty","No windows yet."));
+  (r.windows||[]).forEach((w,i)=>{ const row=el("div","win");
+    const num=(k,lab,step)=>{ const inp=el("input"); inp.type=k==="every"?"number":"text"; inp.value=k==="every"?w[k]:fmt(w[k]).replace(/\.0$/,""); inp.title=lab; inp.setAttribute("aria-label",lab); if(step) inp.step=step;
+      inp.onchange=()=>{ const v=k==="every"?Math.max(.5,+inp.value||1):parseT(inp.value); if(v==null){ toast("Use a time like 2:30."); return; } w[k]=v; saveRecipe(false); draw(); }; return inp; };
+    const why=el("input","why"); why.type="text"; why.placeholder="why (e.g. fight on the east border)"; why.value=w.why||""; why.onchange=()=>{ w.why=why.value; saveRecipe(false); };
+    const go=el("button","btn","▶"); go.title="Jump to this window"; go.style.padding="2px 8px"; go.onclick=()=>{ vid.currentTime=w.from; vid.pause(); draw(); };
+    const del=el("button","x","✕"); del.setAttribute("aria-label","Remove window"); del.onclick=()=>{ r.windows.splice(i,1); saveRecipe(false); renderRecipe(); draw(); };
+    row.append("from",num("from","From"),"to",num("to","To"),"every",num("every","Every N seconds",.5),"s",why,go,del); box.append(row); });
+  renderResumeRecipe();
+}
+function renderResumeRecipe(){ const r=resumeInfo(); $("#rcpCont").hidden=!r||st.capturing; if(r) $("#rcpCont").textContent=`Continue from ${fmt(r.t)}`; $("#rcpRun").disabled=st.capturing||!vid.getAttribute("src")||st.still; $("#rcpStop").hidden=!st.capturing; }
+function addWindow(from,to){ const r=recipe(); r.windows.push({from:+Math.max(0,from).toFixed(1), to:+Math.min(st.dur||to,to).toFixed(1), every:1, why:""}); saveRecipe(false); renderRecipe(); draw(); }
+$("#rcpAddWin").onclick=()=>{ if(!st.gid){ toast("Open a game first."); return; } const t=vid.currentTime||0; addWindow(t,t+30); };
+$("#rcpAddWinHere").onclick=()=>{ if(!st.gid){ toast("Open a game first."); return; } const t=vid.currentTime||0; addWindow(t-15,t+15); };
+$("#rcpHud").onchange=e=>{ recipe().hud=e.target.checked; $("#hudAuto").checked=e.target.checked; ls.set("tt_hud",e.target.checked); saveRecipe(false); };
+function recipeSnapshot(){ const r=recipe(); return {format:"dcut-recipe/1", name:($("#rcpName").value||"").trim()||r.name||"", proto:protoVals(), windows:r.windows||[], hud:!!$("#rcpHud").checked, buildAfter:buildAfter()}; }
+// save into this game's plan (so the dataset remembers its parameters); with named=true also as a reusable named recipe
+async function saveRecipe(named){
+  if(!st.gid) return; const snap=recipeSnapshot(); Object.assign(recipe(),{name:snap.name, proto:snap.proto, hud:snap.hud}); savePlanDoc();
+  if(!named) return;
+  const nm=snap.name.replace(/[^A-Za-z0-9_-]+/g,"-").replace(/^-|-$/g,"").slice(0,40); if(!nm){ toast("Give the recipe a name first."); $("#rcpName").focus(); return; }
+  try{ await api(`presets/${encodeURIComponent(nm)}`,{method:"PUT",headers:{"content-type":"application/json"},body:JSON.stringify({...snap,name:nm})});
+    toast(`Recipe "${nm}" saved. Load it on any game.`); await loadRecipeList(); $("#rcpPick").value=nm;
+    try{ const h=await pcRoot(); if(h && (await h.queryPermission({mode:"readwrite"}))==="granted"){ const d=await h.getDirectoryHandle("_recipes",{create:true}); const w=await (await d.getFileHandle(nm+".json",{create:true})).createWritable(); await w.write(JSON.stringify({...snap,name:nm},null,1)); await w.close(); } }catch{}
+  }catch(e){ toast("Couldn't save the recipe: "+e.message); }
+}
+async function loadRecipeList(){ try{ const {presets}=await api("presets"); const sel=$("#rcpPick"), cur=sel.value; sel.textContent=""; const o0=el("option",null,"Load a saved recipe…"); o0.value=""; sel.append(o0);
+  for(const p of presets){ const o=el("option",null,`${p.name} (sweep ${p.proto?.sweep}s${p.windows?.length?`, ${p.windows.length} window${p.windows.length>1?"s":""}`:""})`); o.value=p.name; sel.append(o); } sel.value=cur; return presets; }catch{ return []; } }
+$("#rcpPick").onchange=async e=>{ const nm=e.target.value; if(!nm) return; const presets=await loadRecipeList(); const p=presets.find(x=>x.name===nm); if(!p) return;
+  for(const k of Object.keys(PROTO_DEF)) if(p.proto?.[k]!=null) setProto(k,p.proto[k]);
+  const r=recipe(); r.name=p.name; r.windows=(p.windows||[]).map(w=>({...w})); r.hud=!!p.hud; $("#rcpName").value=p.name; $("#hudAuto").checked=r.hud;
+  saveRecipe(false); renderRecipe(); draw(); toast(`Loaded recipe "${p.name}".`); };
+$("#rcpSave").onclick=()=>saveRecipe(true);
+$("#rcpRun").onclick=async()=>{ if(!needVideo()) return; await saveRecipe(false); $("#hudAuto").checked=$("#rcpHud").checked; ls.set(ckKey(),null); const p=runProtocol(); renderResumeRecipe(); await p; renderResumeRecipe(); renderSideGames(); };
+$("#rcpCont").onclick=async()=>{ const r=resumeInfo(); if(!r) return; const p=runProtocol(null,r); renderResumeRecipe(); await p; renderResumeRecipe(); renderSideGames(); };
+$("#rcpStop").onclick=()=>{ st.stopCap=true; };
+// mirror the baseline run's progress and message in the Recipe tab
+new MutationObserver(()=>{ $("#rcpMsg").textContent=$("#capMsg").textContent; $("#rcpBar").style.width=$("#capBar").style.width; }).observe($("#capMsg"),{childList:true,characterData:true,subtree:true});
+new MutationObserver(()=>{ $("#rcpBar").style.width=$("#capBar").style.width; }).observe($("#capBar"),{attributes:true});
 
 // ---------- notes ----------
 function startPlacing(){ if(!st.dur) return; vid.pause(); st.placing=true; screen.classList.add("placing"); toast("Click the spot on the video for your note."); }

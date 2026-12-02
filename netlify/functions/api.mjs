@@ -1,7 +1,7 @@
 // Web API used by the tool pages. Every call needs the header  x-tools-key: <TOOLS_KEY>.
 import { GAME_RE, ID_RE, KINDS, keyOk, listGames, listCaptures, saveCapture, getImage,
   getAnnotations, saveAnnotations, listItems, saveItem, deleteItem,
-  getPlan, getProfile, getSkimIndex, putJSON, putBin, getBin, savePlanMerged, getJSON } from "../lib/store.mjs";
+  getPlan, getProfile, getSkimIndex, putJSON, putBin, getBin, savePlanMerged, getJSON, listKeys } from "../lib/store.mjs";
 import { assignExhibit, recordCapture, recordCrop, recordSkim, recordHud, listEvidence, toCSV, getEvidenceFile,
   upgradeGame, isUpgraded, getRecord, setRecycled, buildTree, buildTally, getReadings, gameHistory } from "../lib/evidence.mjs";
 
@@ -136,6 +136,12 @@ export default async (req) => {
       const ids = Array.isArray(body.ids) ? body.ids.filter((x) => ID_RE.test(String(x))).slice(0, 40) : [];
       let done = 0; for (const id of ids) if (await setRecycled(game, id, !body.restore)) done++;
       return json({ ok: true, done });
+    }
+    // ---- named capture recipes (Studio): GET /api/presets, PUT /api/presets/:name ----
+    if (route === "presets") {
+      if (m === "GET" && !game) { const keys = await listKeys("presets/"); return json({ presets: (await Promise.all(keys.map((k) => getJSON(k)))).filter(Boolean) }); }
+      if (m === "PUT" && game) { const body = await req.json(); if (!body || typeof body !== "object" || JSON.stringify(body).length > 20000) return bad("Bad recipe");
+        await putJSON(`presets/${game}`, { ...body, name: game }); return json({ ok: true }); }
     }
     // ---- extracted data: tallies + readings for the Data tab (read-only here; Claude writes readings via MCP) ----
     if (route === "data" && game && m === "GET") {

@@ -6,7 +6,7 @@ import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js";
 import { z } from "zod";
 import { GAME_RE, ID_RE, keyOk, listGames, listCaptures, getImage, getAnnotations, saveAnnotations,
-  listItems, getItem, saveItem, getPlan, getProfile, getSkimIndex, putJSON, getBin, listKeys, savePlanMerged } from "../lib/store.mjs";
+  listItems, getItem, saveItem, getPlan, getProfile, getSkimIndex, putJSON, getBin, listKeys, savePlanMerged, getJSON } from "../lib/store.mjs";
 import { listEvidence, toCSV, getEvidenceFile, upgradeGame, isUpgraded, sha256, buildTree, buildTally, getReadings, saveReadings, gameHistory } from "../lib/evidence.mjs";
 
 const text = (v) => ({ content: [{ type: "text", text: typeof v === "string" ? v : JSON.stringify(v, null, 1) }] });
@@ -218,6 +218,13 @@ function buildServer() {
     "Director's Cut: every game, newest activity first, as shown in Terrell's Game history window: shots kept and in the bin, moments, video length, " +
     "whether it has a skim, the source video file name, last activity, and the last run's verdict and how far it got. Start here to find a game. Read-only.",
     {}, async () => text({ games: await gameHistory() }));
+
+  server.tool("get_recipes",
+    "Director's Cut Studio: capture recipes. With game: the recipe saved with that game's plan (the parameters its data set was captured with). Without: Terrell's named, reusable recipes. " +
+    "A recipe = {name, proto:{sweep,step,diff,gap,q,maxW}, windows:[{from,to,every,why}] (extra shots, video seconds), hud (HUD strip after the run), buildAfter}. Read-only.",
+    { game: game.optional() },
+    async ({ game: g }) => g ? text({ game: g, recipe: (await getPlan(g))?.recipe || null })
+      : text({ recipes: (await Promise.all((await listKeys("presets/")).map((k) => getJSON(k)))).filter(Boolean) }));
 
   server.tool("get_run_reports",
     "Director's Cut: the run reports for a game, newest first. After every baseline protocol run and every Approve & collect, the page writes a plain-language summary " +
