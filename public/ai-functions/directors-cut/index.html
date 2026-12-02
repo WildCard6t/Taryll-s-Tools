@@ -146,15 +146,6 @@ body.studio #studioBtn{background:var(--you);color:#1a1205;border-color:var(--yo
 .twscroll{flex:1;overflow:auto;background:#111520;border:1px solid var(--line);border-radius:8px;position:relative;overscroll-behavior:contain}
 .twinner{position:relative}
 .twhelp{font-size:12px}
-.tw .twband{position:absolute;left:0;background:#171c27;border-top:1px solid #1f2632}
-.tw .twband .lab{position:sticky;left:0;top:0;display:inline-block;height:100%;width:164px;overflow:hidden;z-index:3;background:#111520;border-right:1px solid var(--line);font:700 12px/1.2 var(--f-head);text-transform:uppercase;letter-spacing:.05em;color:var(--dim);padding:6px 8px}
-.tw .tick{position:absolute;border-left:1px solid #2a333d;font:700 13px/1 var(--f-ui);color:#e7ecf1;padding:4px 0 0 4px;white-space:nowrap;z-index:2}
-.tw .minor{position:absolute;border-left:1px solid #3a4350}
-.tw .run{position:absolute;border-radius:2px;opacity:.95}
-.tw .runlab{position:absolute;font:600 10px/1 var(--f-mono);transform:translateY(-100%);white-space:nowrap;pointer-events:none;opacity:.9}
-.tw .stg{position:absolute;border-radius:3px;color:#0d1014;padding:2px 6px;overflow:hidden;white-space:nowrap;display:flex;gap:8px;align-items:center;font-size:12px}
-.tw .stg b{font:700 13px var(--f-head);text-transform:uppercase;letter-spacing:.03em} .tw .stg span{font:600 11px var(--f-mono)}
-.tw .stg.prop{opacity:.6;outline:2px dashed #fff;outline-offset:-2px}
 .tw .mk{position:absolute;padding:0;border:0;border-radius:2px;cursor:zoom-in}
 .tw .mk:hover{outline:2px solid #fff}
 .tw .binm{position:absolute;width:3px;margin-left:-1.5px;background:repeating-linear-gradient(180deg,#6c7887 0 4px,transparent 4px 7px);z-index:2}
@@ -181,7 +172,59 @@ body.studio #studioBtn{background:var(--you);color:#1a1205;border-color:var(--yo
 .vside .lk{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
 .vside{min-width:0;overflow-x:hidden} .vside .dt{table-layout:fixed} .vside .dt td{overflow-wrap:anywhere} .vside .dt td:first-child{width:92px;color:var(--dim)}
 @media (max-width:900px){#vNext{right:10px}}
-.thumbwrap{position:relative}.thumbwrap .binbtn{position:absolute;top:3px;left:3px;width:24px;height:24px;border-radius:4px;border:1px solid var(--line);background:rgba(13,16,20,.85);font-size:13px;line-height:1;padding:0;opacity:0;transition:opacity .12s}
+/* ---- Timeline window, "editor" theme (slate panels, pastel bars, teal playhead), scoped to .tw ---- */
+.tw{--e-bg:#17191d;--e-panel:#212329;--e-panel2:#272a31;--e-line:#30333a;--e-text:#c9ccd3;--e-dim:#7c818b;--e-teal:#3aa57a;--e-sel:#2c2f37;
+  position:fixed;inset:0;z-index:30;background:rgba(10,11,14,.72);display:grid;place-items:center;padding:14px;font:13px/1.4 "Barlow",system-ui,sans-serif;color:var(--e-text);flex-direction:unset;gap:0;overflow:hidden}
+.tw .twframe{width:100%;height:100%;max-width:1800px;background:var(--e-panel);border:1px solid var(--e-line);border-radius:10px;box-shadow:0 18px 50px rgba(0,0,0,.5);display:grid;grid-template-rows:auto auto minmax(0,1fr) auto;overflow:hidden}
+.tw .twtabs{display:flex;align-items:stretch;gap:2px;padding:0 8px;background:#1d1f24;border-bottom:1px solid var(--e-line)}
+.tw .twtabs button{background:none;border:0;color:var(--e-dim);font:600 13px "Barlow",sans-serif;padding:10px 12px;border-bottom:2px solid transparent}
+.tw .twtabs button.on{color:#e6e8ec;border-bottom-color:#e6e8ec}
+.tw .twtabs .twcrumb{align-self:center;color:var(--e-dim);font:600 12px "JetBrains Mono",monospace;letter-spacing:.04em;margin-right:8px}
+.tw .sp{flex:1}
+.tw .twtools{display:flex;align-items:center;gap:4px;padding:6px 10px;border-bottom:1px solid var(--e-line);flex-wrap:wrap}
+.tw .twicon{background:none;border:1px solid transparent;color:#aeb3bc;border-radius:5px;min-width:28px;height:28px;font-size:15px;line-height:1;padding:0 6px}
+.tw .twicon:hover{background:var(--e-panel2);border-color:var(--e-line);color:#fff}
+.tw .twsep{width:1px;height:18px;background:var(--e-line);margin:0 6px}
+.tw .twinfo{color:var(--e-dim);font-size:12px}
+.tw .twstagebar{display:flex;gap:6px;align-items:center;flex-wrap:wrap;font-size:12px}
+.tw .twstagebar .btn{background:var(--e-panel2);border:1px solid var(--e-line);color:var(--e-text);font-size:12px;padding:3px 9px;border-radius:5px}
+.tw .twstagebar .btn.primary{background:var(--e-teal);border-color:var(--e-teal);color:#06140e}
+.tw .twstagebar .empty{color:var(--e-dim)}
+.tw .twmain{display:grid;grid-template-columns:minmax(0,1fr) 300px;min-height:0}
+@media (max-width:1000px){.tw .twmain{grid-template-columns:1fr}.tw .twinsp{display:none}}
+.tw .twscroll{flex:unset;border:0;border-radius:0;overflow:auto;background:#1b1d22;position:relative;overscroll-behavior:contain}
+.tw .twinner{position:relative}
+.tw .twinsp{border-left:1px solid var(--e-line);background:var(--e-panel);overflow:auto;padding:12px;display:grid;gap:10px;align-content:start}
+.tw .twinsp .crumb{color:var(--e-dim);font:600 11px "JetBrains Mono",monospace;letter-spacing:.05em;text-transform:uppercase}
+.tw .twinsp .prev{border:1px solid var(--e-line);border-radius:6px;background:#15171b;overflow:hidden;aspect-ratio:16/9;display:grid;place-items:center;cursor:zoom-in}
+.tw .twinsp .prev img{width:100%;height:100%;object-fit:contain}
+.tw .twinsp .kv{display:grid;grid-template-columns:96px 1fr;gap:6px 10px;font-size:12.5px}
+.tw .twinsp .kv span:nth-child(odd){color:var(--e-dim)} .tw .twinsp .kv span{overflow-wrap:anywhere}
+.tw .twinsp .chips{display:flex;flex-wrap:wrap;gap:6px}
+.tw .twinsp .chip2{background:var(--e-panel2);border:1px solid var(--e-line);border-radius:5px;padding:3px 8px;font-size:12px;color:var(--e-text)}
+.tw .twinsp .leg{display:grid;gap:5px;font-size:12px;color:var(--e-dim)} .tw .twinsp .leg i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:6px;vertical-align:-1px}
+.tw .twinsp h4{margin:4px 0 0;font:700 11px "Barlow",sans-serif;color:var(--e-dim);text-transform:uppercase;letter-spacing:.08em}
+.tw .twstatus{display:flex;align-items:center;gap:8px;padding:7px 12px;border-top:1px solid var(--e-line);background:#1d1f24;color:var(--e-dim);font-size:12px}
+.tw .twstatus input[type=range]{width:150px;accent-color:var(--e-teal)}
+.tw .twzi{opacity:.7;font-size:12px} .tw .twzi.big{font-size:16px}
+.tw .twband{position:absolute;left:0;background:#1f2126;border-top:1px solid #272a30}
+.tw .twband .lab{position:sticky;left:0;top:0;display:flex;align-items:flex-start;gap:4px;height:100%;width:164px;overflow:hidden;z-index:3;background:#1e2025;border-right:1px solid var(--e-line);font:500 12.5px/1.3 "Barlow",sans-serif;color:#b9bdc5;padding:5px 6px;cursor:pointer;user-select:none;text-transform:none;letter-spacing:0}
+.tw .twband .lab:hover{background:#25282e}
+.tw .twband .lab .chev{color:var(--e-dim);width:12px;flex:none}
+.tw .twband .lab.l1{padding-left:18px} .tw .twband .lab.grp{font-weight:700;color:#dfe2e7}
+.tw .twband .lab .ct{color:var(--e-dim);margin-left:auto;font:500 11px "JetBrains Mono",monospace}
+.tw .tick{position:absolute;border-left:1px solid #30333a;font:500 12px/1 "Barlow",sans-serif;color:#8d929b;padding:4px 0 0 4px;white-space:nowrap;z-index:2}
+.tw .minor{position:absolute;border-left:1px solid #2a2d33}
+.tw .run{position:absolute;border-radius:4px;opacity:.9}
+.tw .run::before,.tw .run::after,.tw .stg::before,.tw .stg::after{content:"";position:absolute;top:50%;width:7px;height:7px;background:#d9dce2;transform:translate(-50%,-50%) rotate(45deg);border-radius:1px}
+.tw .run::before,.tw .stg::before{left:0} .tw .run::after,.tw .stg::after{left:100%}
+.tw .runlab{position:absolute;font:500 10.5px/1 "JetBrains Mono",monospace;transform:translateY(-100%);white-space:nowrap;pointer-events:none;color:#9aa0a9!important}
+.tw .stg{position:absolute;border-radius:5px;color:#16181c;padding:2px 10px;overflow:visible;white-space:nowrap;display:flex;gap:8px;align-items:center;font-size:12px}
+.tw .stg b{font:700 12px "Barlow",sans-serif;letter-spacing:.02em} .tw .stg span{font:600 10.5px "JetBrains Mono",monospace;opacity:.8}
+.tw .stg.prop{opacity:.55;outline:1.5px dashed #e6e8ec;outline-offset:-2px}
+.tw .playhead{position:absolute;top:0;width:0;border-left:1.5px solid var(--e-teal);z-index:9;pointer-events:none}
+.tw .playchip{position:absolute;top:3px;transform:translateX(-50%);background:var(--e-teal);color:#06140e;font:700 11px/1 "JetBrains Mono",monospace;padding:4px 6px;border-radius:3px;z-index:10;pointer-events:none}
+.tw .shot.sel{outline:2px solid var(--e-teal);z-index:6}.thumbwrap{position:relative}.thumbwrap .binbtn{position:absolute;top:3px;left:3px;width:24px;height:24px;border-radius:4px;border:1px solid var(--line);background:rgba(13,16,20,.85);font-size:13px;line-height:1;padding:0;opacity:0;transition:opacity .12s}
 .thumbwrap:hover .binbtn,.thumbwrap .binbtn:focus-visible{opacity:1}
 @media (hover:none){.thumbwrap .binbtn{opacity:.9}}
 .thumbwrap .binbtn:hover{border-color:var(--p1)}
@@ -458,24 +501,28 @@ body.dragging::after{content:"Drop the video to open it";position:fixed;inset:10
 </div>
 
 <div class="tw" id="tw" hidden role="dialog" aria-modal="true" aria-label="Timeline">
-  <div class="twtop">
-    <h2>Timeline <span id="twGid"></span></h2>
-    <span class="empty" id="twInfo"></span>
-    <span class="roomacts">
-      <button class="btn" id="twFit" title="Whole game on screen">Fit</button>
-      <button class="btn" id="twOut" aria-label="Zoom out">−</button>
-      <input type="range" id="twZoom" min="0" max="1000" value="0" aria-label="Zoom" style="width:180px">
-      <button class="btn" id="twIn" aria-label="Zoom in">+</button>
-      <button class="btn" id="twExport" title="The same view as one picture (PNG) in Downloads, and saved for Claude">Export picture</button>
-      <button class="btn primary" id="twClose">Close</button>
-    </span>
+ <div class="twframe">
+  <div class="twtabs"><button class="on" type="button">Timeline</button><button type="button" id="twToRoom">Evidence room</button><span class="sp"></span><span class="twcrumb" id="twGid"></span><button class="twicon" id="twClose" title="Close (Esc)" aria-label="Close">✕</button></div>
+  <div class="twtools">
+    <button class="twicon" id="twFit" title="Whole game (Fit)" aria-label="Fit">⤢</button>
+    <button class="twicon" id="twOut" title="Zoom out" aria-label="Zoom out">−</button>
+    <button class="twicon" id="twIn" title="Zoom in" aria-label="Zoom in">+</button>
+    <span class="twsep"></span>
+    <button class="twicon" id="twExport" title="Export the view as one picture (also saved for Claude)" aria-label="Export picture">⇩</button>
+    <span class="twsep"></span>
+    <span id="twStageBar" class="twstagebar"></span>
+    <span class="sp"></span>
+    <span class="twinfo" id="twInfo"></span>
   </div>
-  <div class="twlegend" id="twLegend"></div>
-  <div class="row" id="twStageBar" style="gap:8px;font-size:13px"></div>
-  <div class="twscroll" id="twScroll" tabindex="0" aria-label="Timeline: scroll sideways, Ctrl + wheel or pinch to zoom, click a picture to open it full screen">
-    <div class="twinner" id="twInner"></div>
+  <div class="twmain">
+    <div class="twscroll" id="twScroll" tabindex="0" aria-label="Timeline: scroll sideways, Ctrl + wheel to zoom, click a picture to inspect it, double-click to open it full screen">
+      <div class="twinner" id="twInner"></div>
+    </div>
+    <aside class="twinsp" id="twInsp" aria-label="Inspector"></aside>
   </div>
-  <div class="empty twhelp">Scroll sideways to move · Ctrl + wheel (or the slider) to zoom · pictures get sharper as you zoom and switch to the original file up close · click a picture to open it full screen.</div>
+  <div class="twstatus"><span id="twStatus">Range from 0:00 to 0:00</span><span class="sp"></span><span class="twzi">⌕</span><input type="range" id="twZoom" min="0" max="1000" value="0" aria-label="Zoom"><span class="twzi big">⌕</span></div>
+ </div>
+ <div class="twlegend" id="twLegend" hidden></div>
 </div>
 <div class="viewer" id="viewer" hidden role="dialog" aria-modal="true" aria-label="Screenshot viewer">
   <div class="vimg" id="vImgBox"><img id="vImg" alt=""></div>
@@ -2017,10 +2064,10 @@ new MutationObserver(()=>{ $("#rcpBar").style.width=$("#capBar").style.width; })
 // Header, runs as coloured bars, one band per kind of picture (sweep, change, moments, yours, skim sheets), red marks where a
 // sweep is missing, an orange line where a run was resumed (stitch), legend. One layout feeds both the live view and the
 // exported picture, so Terrell and Claude see the same thing. Deep zoom: small copies when small, original file when big.
-const TW={pps:1, fit:1, max:50, caps:[], tree:null, urls:new Map(), io:null, dt:10, sweepDt:10};
-const RUN_COLS=["#4f8dff","#2fbf71","#ffba30","#e8597a","#a6d45a","#b07cff","#40d6ff","#ff9628"];
+const TW={closed:new Set(), sel:null, pps:1, fit:1, max:50, caps:[], tree:null, urls:new Map(), io:null, dt:10, sweepDt:10};
+const RUN_COLS=["#c97b6f","#4fa786","#5a63b8","#e9b48f","#8e9aa8","#b48ead","#6aa6b8","#d4a95e"];   // soft pastels (editor theme)
 // fixed lanes, fixed order: the lane says WHY a picture was taken (same order as the evidence-timeline PDF)
-const STAGE_COLS=["#4f8dff","#2fbf71","#ff9628","#e8597a","#b07cff","#e8c547"];
+const STAGE_COLS=["#7c9fd6","#6fb894","#e2a978","#d48585","#a593cf","#d9c27a"];
 const BANDS=[["Sweep",["sweep"]],["Change",["change"]],["Decision · Outcome",["decision","outcome"]],["Threat · Opportunity · Gauge",["threat","opportunity","check"]],["Build",["build"]],["Capture · Sea",["capture","sea"]],["Your requests · Manual",["request","manual"]],["Stitch",["stitch"]]];
 async function openTimeline(){
   if(!online){ showKey(true); return; }
@@ -2037,12 +2084,36 @@ async function openTimeline(){
   $("#twZoom").value=Math.round(1000*Math.log(TW.pps/TW.fit)/Math.log(TW.max/TW.fit||2));
   const runs=new Set(TW.caps.map(c=>c.run).filter(Boolean)).size;
   $("#twInfo").textContent=`${TW.caps.length} pictures · ${fmt(TW.dur)} · ${runs} run${runs===1?"":"s"} · ${(st.binned||[]).length} in the bin (not shown)`;
-  renderTwLegend(); renderTw();
+  renderTwLegend(); renderTw(); twStatus();
 }
-function renderTwLegend(){ const lg=$("#twLegend"); lg.textContent="";
+function renderTwLegend(){ TW.sel=null; const box=$("#twInsp"); box.textContent="";
+  box.append(el("div","crumb",`${st.gid} › overview`));
+  const ch=el("div","chips"); ch.append(el("span","chip2",`${TW.caps.length} pictures`),el("span","chip2",fmt(TW.dur)),el("span","chip2",`${(st.binned||[]).length} in bin`)); box.append(ch);
+  box.append(el("div","empty","Click a picture to inspect it here. Double-click to open it full screen. Click a lane name to fold it."));
+  box.append(el("h4",null,"Legend")); const lg=el("div","leg"); box.append(lg);
   const add=(c,l)=>{ const s=el("span"); const i=el("i"); i.style.background=c; s.append(i,l); lg.append(s); };
   add(CAT.sweep.c,`Sweep (every ${TW.sweepDt.toFixed(0)} s)`); add(CAT.change.c,"Screen change"); add("#ffba30","Moments (decision, build…)"); add("#f5f7fa","Yours (requests, manual)");
-  add("#8b97a4","Skim sheet (30 frames)"); add("#ff9628","Stitch (run resumed)"); add("#c8394a","Missing sweep (never taken)"); add("#6c7887","Sweep in the bin (recycled)"); add("#4f8dff","Runs (one bar per run)"); }
+  add("#8b97a4","Skim sheet (30 frames)"); add("#ff9628","Stitch (run resumed)"); add("#c8394a","Missing sweep (never taken)"); add("#6c7887","Sweep in the bin (recycled)"); add("#c97b6f","Runs (diamonds at first and last picture)"); add("#7c9fd6","Stages (Claude proposes, you approve)"); }
+// inspector: the selected picture's custody record and links, next to the timeline
+async function twSelect(c){
+  TW.sel=c.id; document.querySelectorAll("#twInner .shot.sel").forEach(x=>x.classList.remove("sel")); document.querySelector(`#twInner .shot[data-id="${c.id}"]`)?.classList.add("sel");
+  const box=$("#twInsp"); box.textContent=""; const i=TW.caps.indexOf(c), lane=BANDS.find(([l,cats])=>l==="Sweep"?(c.reasons||[]).includes("sweep"):cats.includes(catOf(c)))?.[0]||catOf(c);
+  box.append(el("div","crumb",`${st.gid} › ${lane} › ${c.exhibit||c.id}`));
+  const pv=el("div","prev"), im=el("img"); im.alt=c.file||c.id; pv.append(im); pv.title="Double-click: full screen"; pv.ondblclick=()=>openViewer(i); box.append(pv);
+  twSrc(c,false).then(u=>{ if(TW.sel===c.id) im.src=u; }).catch(()=>{});
+  const it=TW.tree&&Object.values(TW.tree.items).find(x=>x.ref===c.id&&x.kind==="capture");
+  const ch=el("div","chips"); ch.append(el("span","chip2","⏱ "+c.clock),el("span","chip2",catOf(c)+(c.phase?" · "+c.phase:"")),el("span","chip2",({you:"Terrell",claude:"Claude"})[c.by]||"auto")); box.append(ch);
+  const kv=el("div","kv"); const rows=[["file",c.file||c.id],["run",c.run||""],["protocol",c.protocol||""],["captured",it?.dtg||""],["size",`${c.w}×${c.h}`],["SHA-256",(it?.sha256||c.sha256||"").slice(0,16)+"…"],["status",it?.status||"active"],["note",it?.note||""]];
+  for(const [k,v] of rows){ if(!v) continue; kv.append(el("span",null,k),el("span",null,String(v))); } box.append(kv);
+  if(it&&TW.tree){ const lk=TW.tree.links.filter(l=>l.from===it.path||l.to===it.path); if(lk.length){ box.append(el("h4",null,"Links")); const w=el("div","chips");
+    for(const l of lk){ const o=TW.tree.items[l.from===it.path?l.to:l.from], oc=TW.caps.find(x=>x.id===o.ref); const b=el("button","chip2",`${l.type.replace(/-/g," ")} · ${o.exhibit}`); b.disabled=!oc; b.onclick=()=>{ if(oc){ twSelect(oc); twScrollTo(oc.t); } }; w.append(b); } box.append(w); } }
+  const row=el("div","chips"); const full=el("button","chip2","Open full screen"); full.onclick=()=>openViewer(i); const back=el("button","chip2","Overview"); back.onclick=()=>{ renderTwLegend(); document.querySelectorAll("#twInner .shot.sel").forEach(x=>x.classList.remove("sel")); };
+  const vidb=el("button","chip2","Show in the video"); vidb.onclick=()=>{ $("#twClose").click(); vid.currentTime=c.t; vid.pause(); draw(); }; row.append(full,vidb,back); box.append(row);
+}
+function twScrollTo(t){ const sc=$("#twScroll"); sc.scrollLeft=Math.max(0,170+t*TW.pps-sc.clientWidth/2); }
+// status line: which part of the game is on screen
+function twStatus(){ const sc=$("#twScroll"); if(!TW.pps) return; const a=Math.max(0,sc.scrollLeft/TW.pps), b=Math.min(TW.dur,(sc.scrollLeft+sc.clientWidth-170)/TW.pps);
+  $("#twStatus").textContent=`Range from ${fmt(a).replace(/\.0$/,"")} to ${fmt(Math.max(a,b)).replace(/\.0$/,"")} · ${TW.caps.filter(c=>c.t>=a&&c.t<=b).length} pictures on screen`; }
 // layout in "content" pixels: everything the view and the export draw
 function layoutTw(pps,opt={}){
   const L=170, X=t=>L+t*pps, W=Math.ceil(X(TW.dur)+30), out=[]; let y=0;
@@ -2052,9 +2123,12 @@ function layoutTw(pps,opt={}){
   for(let t=0;t<=TW.dur+0.01;t+=step) out.push({k:"tick",x:X(t),y,h:30,text:fmt(t).replace(/\.0$/,"").replace(/^0(\d:)/,"$1")});
   for(let t=0;t<=TW.dur;t+=step/ (step>=60?6:5)) out.push({k:"minor",x:X(t),y:y+22,h:8});
   y+=38;
+  // tree: "Game" group (stages, runs), "Pictures" group (one lane per reason), "Skim"; click a label to fold it
+  const closed=k=>TW.closed.has(k), grp=(key,label,ct)=>{ out.push({k:"band",y,h:24,label,lv:0,key,ct,grp:true}); y+=24; return !closed(key); };
+  if(grp("g:game","Game")){
   // game stages ("seasons"): one bar per stage from the moment it is reached to the next stage; empty until proposed and approved
   const sg=TW.stages, liveSg=sg&&sg.status!=="dismissed"&&sg.stages?.length;
-  out.push({k:"band",y,h:34,label:"Stages"});
+  out.push({k:"band",y,h:34,label:"Stages",lv:1,ct:liveSg?sg.stages.length:0});
   if(liveSg) sg.stages.forEach((s,i)=>{ const a=s.t, b=sg.stages[i+1]?.t??TW.dur; out.push({k:"stage",x:X(a),y:y+4,w:Math.max(4,(b-a)*pps-2),h:26,col:s.color||STAGE_COLS[i%STAGE_COLS.length],
     name:s.name, sub:`${fmt(a).replace(/\.0$/,"")}${s.clock?" · clock "+s.clock:""}`, why:s.why||"", ex:s.exhibit||"", proposed:sg.status!=="approved"}); });
   else out.push({k:"stagesEmpty",x:L+8,y:y+4,h:26,text:"No stages yet. Press “Ask Claude to propose stages” above."});
@@ -2062,19 +2136,20 @@ function layoutTw(pps,opt={}){
   // runs: one thin bar per run, stacked, from its first to its last picture
   const runs={}; for(const c of TW.caps){ const r=c.run||"(earlier, no run label)"; (runs[r]??=[]).push(c.t); }
   const rl=Object.entries(runs).sort((a,b)=>Math.min(...a[1])-Math.min(...b[1])); const rh=7, rrow=rh+16;   // one row per run: label above its bar, never overlapping
-  out.push({k:"band",y,h:rl.length*rrow+8,label:"Runs"});
+  out.push({k:"band",y,h:rl.length*rrow+8,label:"Runs",lv:1,ct:rl.length});
   rl.forEach(([r,tt],i)=>out.push({k:"run",x:X(Math.min(...tt)),y:y+16+i*rrow,w:Math.max(4,(Math.max(...tt)-Math.min(...tt))*pps),h:rh,col:/resumed/.test(r)?"#ff9628":RUN_COLS[i%RUN_COLS.length],text:`${r.replace(/ \d{4}-(\d\d)-(\d\d) /," $2/$1 ")} · ${tt.length} pictures`}));
   y+=rl.length*rrow+14;
+  }
   // picture bands
-  for(const [label,cats] of BANDS){
+  if(grp("g:pics","Pictures",TW.caps.length)) for(const [label,cats] of BANDS){
     // a shot taken for a sweep AND a change sits in the Sweep band (it is that sweep); Change holds change-only shots
     const isSweep=c=>(c.reasons||[]).includes("sweep");
     const caps=TW.caps.filter(c=>label==="Sweep"?isSweep(c):label==="Change"?(catOf(c)==="change"&&!isSweep(c)):cats.includes(catOf(c)));   // every lane shows, empty or not
     const lanes=[]; const boxes=[];
-    const marks=thumbW<(opt.markBelow??0);   // too small for pictures: coloured marks in the lane instead
+    const marks=thumbW<(opt.markBelow??0)||closed("l:"+label);   // too small for pictures, or the lane is folded: coloured marks instead
     // within a lane, a picture only drops to the second sub-row when it would overlap the previous one
     for(const c of caps){ const x=X(c.t)-(marks?3:thumbW/2); let li=lanes.findIndex(e=>e<=x); if(li<0){ if(lanes.length<2){ lanes.push(-1e9); li=lanes.length-1; } else li=lanes.indexOf(Math.min(...lanes)); } lanes[li]=x+(marks?6:thumbW+2); boxes.push([c,x,li]); }
-    const rowH=marks?16:thumbH+16, nl=Math.max(1,lanes.length), bh=caps.length?nl*rowH+10:24; /* empty lanes stay thin */ out.push({k:"band",y,h:bh,label:label+(caps.length?` (${caps.length})`:" (none)")});
+    const rowH=marks?16:thumbH+16, nl=Math.max(1,lanes.length), bh=caps.length?nl*rowH+10:24; /* empty lanes stay thin */ out.push({k:"band",y,h:bh,label,lv:1,key:"l:"+label,ct:caps.length});
     if(marks){ for(const [c,x,li] of boxes) out.push({k:"mark",x:X(c.t),y:y+6+li*rowH,h:12,cap:c,col:CAT[catOf(c)]?.c||"#888"}); }
     else for(const [c,x,li] of boxes) out.push({k:"thumb",x:Math.max(L,x),y:y+6+li*(thumbH+16),w:thumbW,h:thumbH,cap:c,col:CAT[catOf(c)]?.c||"#888",text:c.seq?"#"+String(c.seq).padStart(4,"0"):c.clock});
     if(label==="Sweep" && TW.sweepDt>0 && caps.length>=2){ const sw=caps.map(c=>c.t), have=t=>sw.some(s=>Math.abs(s-t)<TW.sweepDt*0.4);
@@ -2083,7 +2158,7 @@ function layoutTw(pps,opt={}){
     y+=bh+8;
   }
   // skim contact sheets at their time spans
-  const sk=st.skim; if(sk?.sheets){ const per=sk.perSheet/(sk.fps||1), sh=Math.round(Math.max(28,Math.min(opt.maxH||420,(per*pps-3)*((sk.rows||5)*180)/((sk.cols||6)*320)))); out.push({k:"band",y,h:sh+26,label:"Skim"});
+  const sk=st.skim; if(sk?.sheets && grp("g:skim","Skim sheets",sk.sheets)){ const per=sk.perSheet/(sk.fps||1), sh=Math.round(Math.max(28,Math.min(opt.maxH||420,(per*pps-3)*((sk.rows||5)*180)/((sk.cols||6)*320)))); out.push({k:"band",y,h:sh+26,label:"1 fps contact sheets",lv:1,ct:sk.sheets});
     for(let n=0;n<sk.sheets;n++) out.push({k:"sheet",n,x:X(n*per),y:y+5,w:Math.max(8,per*pps-3),h:sh,text:`skim ${n} · ${fmt(n*per).replace(/\.0$/,"")}–${fmt(Math.min(TW.dur,(n+1)*per)).replace(/\.0$/,"")}`});
     y+=sh+34; }
   // stitch lines over everything
@@ -2101,7 +2176,11 @@ function renderTw(){
   TW.io=new IntersectionObserver(ents=>{ for(const e of ents) twLoad(e.target,e.isIntersecting); },{root:sc,rootMargin:"400px"});
   const pos=(d,b)=>{ d.style.left=b.x+"px"; d.style.top=b.y+"px"; if(b.w!=null) d.style.width=b.w+"px"; if(b.h!=null) d.style.height=b.h+"px"; };
   for(const b of lay.items){
-    if(b.k==="band"){ const d=el("div","twband"); d.style.top=b.y+"px"; d.style.height=b.h+"px"; d.style.width=lay.W+"px"; if(b.label) d.append(el("span","lab",b.label)); inner.append(d); }
+    if(b.k==="band"){ const d=el("div","twband"+(b.grp?" grp":"")); d.style.top=b.y+"px"; d.style.height=b.h+"px"; d.style.width=lay.W+"px";
+      if(b.label){ const lb=el("span","lab "+(b.lv?"l1":"grp")), open=!b.key||!TW.closed.has(b.key);
+        lb.append(el("span","chev",b.key?(open?"▾":"▸"):""), el("span",null,b.label)); if(b.ct!=null) lb.append(el("span","ct",String(b.ct)));
+        if(b.key){ lb.title=open?"Click to fold":"Click to unfold"; lb.onclick=()=>{ TW.closed.has(b.key)?TW.closed.delete(b.key):TW.closed.add(b.key); renderTw(); }; }
+        d.append(lb); } inner.append(d); }
     else if(b.k==="tick"){ const d=el("div","tick",b.text); pos(d,{x:b.x,y:b.y,h:b.h}); inner.append(d); }
     else if(b.k==="minor"){ const d=el("div","minor"); pos(d,{x:b.x,y:b.y,h:b.h}); inner.append(d); }
     else if(b.k==="run"){ const d=el("div","run"); pos(d,b); d.style.background=b.col; d.title=b.text; inner.append(d);
@@ -2119,7 +2198,7 @@ function renderTw(){
       const head=el("div","pinhead"); head.style.left=tx+"px"; head.style.top=(b.y-1)+"px"; inner.append(pin,head);
       d.addEventListener("mouseenter",()=>{ pin.classList.add("hot"); head.classList.add("hot"); twHoverTime(tx,c.t); });
       d.addEventListener("mouseleave",()=>{ pin.classList.remove("hot"); head.classList.remove("hot"); twHoverTime(null); }); pos(d,{x:b.x,y:b.y,w:b.w,h:b.h}); d.style.borderColor=b.col; d.dataset.id=c.id; d.dataset.w=b.w;
-      d.title=`${c.file||c.id}\n${c.clock} · ${(c.reasons||[]).join(", ")}${c.run?"\n"+c.run:""}`; d.append(el("img")); d.onclick=()=>openViewer(i); inner.append(d); TW.io.observe(d);
+      d.title=`${c.file||c.id}\n${c.clock} · ${(c.reasons||[]).join(", ")}${c.run?"\n"+c.run:""}`; d.append(el("img")); d.onclick=()=>twSelect(c); d.ondblclick=()=>openViewer(i); if(TW.sel===c.id) d.classList.add("sel"); inner.append(d); TW.io.observe(d);
       if(b.w>=48){ const t=el("div","num",b.text); t.style.left=b.x+"px"; t.style.top=(b.y+b.h+1)+"px"; inner.append(t); } }
     else if(b.k==="sheet"){ { const pin=el("div","pin"); pin.style.left=b.x+"px"; pin.style.top="30px"; pin.style.height=Math.max(0,b.y-30)+"px"; inner.append(pin); }
       const d=el("div","sheet"); pos(d,b); d.dataset.sheet=b.n; d.title=b.text; d.append(el("img")); inner.append(d); TW.io.observe(d);
@@ -2128,6 +2207,10 @@ function renderTw(){
 }
 function twHoverTime(x,t){ let m=document.querySelector("#twInner .rulerhot"); if(x==null){ m?.remove(); return; }
   if(!m){ m=el("div","rulerhot"); $("#twInner").append(m); } m.style.left=x+"px"; m.textContent=fmt(t); }
+// playhead follows the mouse with a teal time chip (editor style)
+function twPlayhead(x){ const inner=$("#twInner"); let ln=inner.querySelector(".playhead"), chip=inner.querySelector(".playchip");
+  if(x==null||x<170){ ln?.remove(); chip?.remove(); return; } if(!ln){ ln=el("div","playhead"); chip=el("div","playchip"); inner.append(ln,chip); }
+  ln.style.left=x+"px"; ln.style.height=inner.offsetHeight+"px"; chip.style.left=x+"px"; chip.textContent=fmt((x-170)/TW.pps).replace(/\.0$/,""); }
 // level of detail: small copy when the picture is small, the original file once it is big on screen; PC folder first (free), else the site
 async function twSrc(c,wantFull){
   if(wantFull && c.file){ try{ const h=await pcRoot(); if(h && (await h.queryPermission({mode:"readwrite"}))==="granted"){
@@ -2159,7 +2242,7 @@ async function exportTimelinePicture(){
     ...sheets.map(b=>async()=>{ const r=await api(`skimimg/${encodeURIComponent(st.gid)}/${b.n}`); const u=URL.createObjectURL(await r.blob()); imgs.set(b,await loadImg(u)); URL.revokeObjectURL(u); })];
   let next=0; await Promise.all([1,2,3,4].map(async()=>{ while(next<work.length){ const f=work[next++]; try{ await f(); }catch{} done++; if(done%10===0) $("#twInfo").textContent=`Drawing the picture… ${done}/${work.length}`; } }));
   for(const b of lay.items){
-    if(b.k==="band"){ c.fillStyle="#171c27"; c.fillRect(0,b.y,lay.W,b.h); if(b.label){ c.fillStyle="#8b97a4"; c.font="700 12px Barlow, sans-serif"; c.textBaseline="middle"; c.fillText(b.label,8,b.y+Math.min(14,b.h/2)); } }
+    if(b.k==="band"){ c.fillStyle=b.grp?"#1b1d22":"#1f2126"; c.fillRect(0,b.y,lay.W,b.h); if(b.label){ c.fillStyle=b.grp?"#dfe2e7":"#b9bdc5"; c.font=(b.grp?"700":"500")+" 12px Barlow, sans-serif"; c.textBaseline="middle"; c.fillText((b.lv?"   ":"")+b.label+(b.ct!=null?`  (${b.ct})`:""),8,b.y+Math.min(13,b.h/2)); } }
     else if(b.k==="tick"){ c.fillStyle="#2a333d"; c.fillRect(b.x,b.y,1,b.h); c.fillStyle="#e7ecf1"; c.font="700 13px Barlow, sans-serif"; c.textBaseline="top"; c.fillText(b.text,b.x+3,b.y+3); }
     else if(b.k==="minor"){ c.fillStyle="#3a4350"; c.fillRect(b.x,b.y,1,b.h); }
     else if(b.k==="run"){ c.fillStyle=b.col; c.fillRect(b.x,b.y,b.w,b.h); }
@@ -2189,6 +2272,10 @@ $("#twFit").onclick=()=>setTwZoom(TW.fit,0);
 $("#twIn").onclick=()=>setTwZoom(TW.pps*1.6); $("#twOut").onclick=()=>setTwZoom(TW.pps/1.6);
 $("#twZoom").oninput=e=>setTwZoom(TW.fit*Math.pow(TW.max/TW.fit,+e.target.value/1000));
 $("#twExport").onclick=()=>exportTimelinePicture();
+$("#twScroll").addEventListener("scroll",()=>twStatus());
+$("#twScroll").addEventListener("mousemove",e=>{ const r=$("#twScroll").getBoundingClientRect(); twPlayhead(e.clientX-r.left+$("#twScroll").scrollLeft); });
+$("#twScroll").addEventListener("mouseleave",()=>twPlayhead(null));
+$("#twToRoom").onclick=()=>{ $("#twClose").click(); openRoom(); };
 $("#twScroll").addEventListener("wheel",e=>{ if(e.ctrlKey||e.metaKey){ e.preventDefault(); const r=$("#twScroll").getBoundingClientRect(); setTwZoom(TW.pps*(e.deltaY<0?1.25:0.8), e.clientX-r.left); }
   else if(!e.shiftKey && Math.abs(e.deltaY)>Math.abs(e.deltaX) && $("#twInner").offsetHeight<=$("#twScroll").clientHeight+4){ e.preventDefault(); $("#twScroll").scrollLeft+=e.deltaY; } },{passive:false});
 addEventListener("resize",()=>{ if(!$("#tw").hidden) renderTw(); });
