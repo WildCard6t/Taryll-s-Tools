@@ -326,6 +326,27 @@ body.dragging::after{content:"Drop the video to open it";position:fixed;inset:10
 .tw .tphint{color:#5e5e64;font-size:12px}
 .tw #tpRack .rack{max-height:none;border:1px solid var(--e-line)} .tw #tpRack .tabs button{font-size:12.5px;padding:10px 2px}
 .tw .tpback{width:100%;text-align:left}
+.tw .tprun{display:flex;gap:6px;flex-wrap:wrap;margin:2px 0 4px 26px}
+.tw .tpbtn2{background:none;border:1px solid var(--e-line);color:#a8a8ae;border-radius:5px;padding:5px 9px;font:500 12.5px "Barlow",sans-serif;cursor:pointer} .tw .tpbtn2:hover{border-color:#68b394;color:#fff}
+/* ---- Run with Claude dialog ---- */
+.crun{position:fixed;inset:0;z-index:70;background:rgba(6,6,8,.78);display:grid;place-items:center;padding:16px;font:14px/1.45 "Barlow",system-ui,sans-serif;color:#b2b2b8}
+.crbox{width:min(560px,100%);max-height:92vh;overflow:auto;background:#151517;border:1px solid #2c2c30;border-radius:8px;box-shadow:0 24px 70px rgba(0,0,0,.65);display:grid;gap:0}
+.crh{display:flex;align-items:center;gap:8px;padding:12px 16px;border-bottom:1px solid #2c2c30} .crh b{font:600 16px "Barlow",sans-serif;color:#e2e2e6}
+.crx{margin-left:auto;width:30px;height:30px;border-radius:50%;background:#1e1e21;border:1px solid #2c2c30;color:#e2e2e6;font-size:18px;line-height:1;cursor:pointer} .crx:hover{border-color:#68b394}
+.crbody{padding:14px 16px;display:grid;gap:10px}
+.crfoot{padding:12px 16px;border-top:1px solid #2c2c30;display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap}
+.crbtn{background:#1e1e21;border:1px solid #2c2c30;color:#d4d4d8;border-radius:5px;padding:7px 14px;font:500 13.5px "Barlow",sans-serif;cursor:pointer} .crbtn:hover{border-color:#68b394;color:#fff}
+.crbtn.go{background:#68b394;border-color:#68b394;color:#0f1512;font-weight:600} .crbtn.go:hover{background:#7cc4a6}
+.crnote{color:#8a8a90;font-size:13px} .crerr{color:#d9a066} .crok{color:#68b394}
+.crlist{margin:0;padding-left:18px;display:grid;gap:3px;color:#b2b2b8}
+.crrow{display:grid;grid-template-columns:120px 1fr;gap:8px;align-items:center}
+.crrow label{color:#a8a8ae;font-size:12.5px}
+.crbody select,.crbody input[type=password]{background:#1a1a1d;border:1px solid #2c2c30;color:#d4d4d8;border-radius:5px;padding:6px 8px;font:14px "Barlow",sans-serif;min-width:0;width:100%;box-sizing:border-box}
+.crbody select:focus,.crbody input:focus{border-color:#68b394;outline:none}
+.crest{background:#1a1a1d;border:1px solid #2c2c30;border-radius:6px;padding:9px 12px;display:grid;gap:3px} .crest b{color:#e2e2e6;font:600 18px "Barlow",sans-serif}
+.crkey{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.crsafe{border-left:3px solid #68b394;padding:2px 0 2px 10px;color:#8a8a90;font-size:12.5px}
+.crprog{font:500 13px "JetBrains Mono",monospace;color:#68b394}
 .tw .tpgh{display:flex;gap:8px;align-items:baseline;margin:8px 0 2px;padding-top:6px;border-top:1px solid #222226} .tw .tpgh:first-child{margin-top:0;border-top:0;padding-top:0}
 .tw .tpgh b{font:600 11.5px "Barlow",sans-serif;color:#68b394;text-transform:uppercase;letter-spacing:.08em} .tw .tpgh span{color:#5e5e64;font-size:11.5px}
 .tw .tporient{border-top:1px solid #222226;padding-top:8px;display:grid;gap:7px}
@@ -730,6 +751,13 @@ body.studio #studioBtn{background:#68b394;color:#0f1512;border-color:#68b394}
   </div>
   <div class="twstatus"><span id="twStatus"></span><span class="sp"></span><div class="twrng" id="twZoom2" role="group" aria-label="View range" title="Drag either end to set where the view starts and ends. Drag the middle to slide it."><div class="sel"></div><b class="h a" aria-label="Start of view"></b><b class="h b" aria-label="End of view"></b></div></div>
  </div>
+</div>
+<div class="crun" id="crun" hidden role="dialog" aria-modal="true" aria-label="Run with Claude">
+  <form class="crbox" id="crForm" autocomplete="off">
+    <div class="crh"><b id="crTitle">Run with Claude</b><button type="button" class="crx" id="crX" aria-label="Close" title="Close (Esc)">×</button></div>
+    <div class="crbody" id="crBody"></div>
+    <div class="crfoot" id="crFoot"></div>
+  </form>
 </div>
 <div class="viewer" id="viewer" hidden role="dialog" aria-modal="true" aria-label="Screenshot viewer">
   <div class="vpanel"><div class="vimg" id="vImgBox"><img id="vImg" alt=""></div>
@@ -2700,6 +2728,7 @@ $("#viewer").addEventListener("click",e=>{ if(e.target.id==="viewer") closeViewe
 $("#vPrev").onclick=()=>openViewer(Math.max(0,vIdx-1)); $("#vNext").onclick=()=>openViewer(Math.min(TW.caps.length-1,vIdx+1));
 addEventListener("keydown",e=>{
   if(!$("#viewer").hidden){ if(e.key==="Escape") closeViewer(); else if(e.key==="ArrowLeft") $("#vPrev").click(); else if(e.key==="ArrowRight") $("#vNext").click(); else return; e.preventDefault(); e.stopImmediatePropagation(); return; }
+  if(!$("#crun").hidden && e.key==="Escape"){ crClose(); e.preventDefault(); e.stopImmediatePropagation(); return; }
   if(!$("#tw").hidden && e.key==="Escape"){ $("#twClose").click(); e.stopImmediatePropagation(); }
 },true);
 
@@ -2800,7 +2829,8 @@ function tpSteps(){ const box=$("#tpSteps"); if(!box) return; box.textContent=""
       ["Add your own",mine>0,mine?`${mine} added`:"type + Add at playhead",()=>$("#tpCat").focus()],
       ["Approve & collect",ms.length>0&&todo===0,todo?`${todo} without pictures`:ms.length?"all collected":"after moments",()=>tpGo("plan","#approve")]]]];
   let n=0; for(const [title,sub,rows] of waves){ const h=el("div","tpgh"); h.append(el("b",null,title),el("span",null,sub)); box.append(h);
-    for(const [label,ok,s,go] of rows){ n++; const b=el("button","tpstep"+(ok?" done":"")); b.type="button"; b.append(el("i",null,ok?"✓":String(n)),el("span",null,label),el("small",null,s)); b.onclick=go; box.append(b); } }
+    for(const [label,ok,s,go] of rows){ n++; const b=el("button","tpstep"+(ok?" done":"")); b.type="button"; b.append(el("i",null,ok?"✓":String(n)),el("span",null,label),el("small",null,s)); b.onclick=go; box.append(b); }
+    if(title.startsWith("Wave 0")) tpRunRow(box); }
   tpOrientCard(); }
 // ---------- Wave 0 · Orient: Claude's reading of the whole game, saved per game ----------
 async function loadOrient(){ if(!st.gid) return; const type=st.plan?.gameType||"roworld";
@@ -2827,6 +2857,117 @@ function tpOrientCard(){ const box=$("#tpOrient"); if(!box) return; box.textCont
     ok.onclick=async()=>{ try{ await api(`profileprop/${encodeURIComponent(type)}`,{method:"POST"}); toast(`Added to the ${type} profile.`); }catch(e){ toast("Couldn't accept: "+e.message); } st.profProp=null; tpOrientCard(); };
     no.onclick=async()=>{ try{ await api(`profileprop/${encodeURIComponent(type)}`,{method:"DELETE"}); }catch{} st.profProp=null; tpOrientCard(); toast("Dismissed."); };
     row.append(ok,no); w.append(row); box.append(w); } }
+// ---------- Run with Claude: the page calls the Claude API itself. The key lives only in this browser (localStorage), is typed here at run time,
+// is never put in a repo file, a Netlify setting, an export, a log or a request to the site's own server, and goes only to api.anthropic.com. ----------
+const CK="tt_claude_key", CR={ctrl:null,onSubmit:null,lastText:""};
+const CL_MODELS=[{id:"claude-haiku-5-5",label:"Haiku 5.5 · cheapest",inp:0.10,out:0.50,big:100000,inpBig:0.50,outBig:2.50},
+  {id:"claude-sonnet-5-5",label:"Sonnet 5.5 · balanced",inp:2,out:10},{id:"claude-opus-5-5",label:"Opus 5.5 · strongest",inp:4,out:20}];
+const clCost=(m,i,o)=>{ const big=m.big&&i>m.big; return (i*(big?m.inpBig:m.inp)+o*(big?m.outBig:m.out))/1e6; };
+const usd=v=>v<0.01?"$"+v.toFixed(4):"$"+v.toFixed(2);
+const getCK=()=>{ try{ return localStorage.getItem(CK)||""; }catch{ return ""; } };
+const setCK=v=>{ try{ v?localStorage.setItem(CK,v):localStorage.removeItem(CK); }catch{} };
+const clRuns=()=>ls.get("tt_claude_runs")||[], clSpent=()=>clRuns().reduce((a,r)=>a+(+r.cost||0),0);
+function crOpen(title){ $("#crTitle").textContent=title; $("#crun").hidden=false; }
+function crClose(){ try{ CR.ctrl?.abort(); }catch{} CR.ctrl=null; CR.onSubmit=null; $("#crun").hidden=true; }
+function crSet(nodes,foot){ $("#crBody").replaceChildren(...nodes); $("#crFoot").replaceChildren(...foot); }
+const crBtn=(txt,cls,fn,submit)=>{ const x=el("button","crbtn "+cls,txt); x.type=submit?"submit":"button"; if(fn) x.onclick=fn; return x; };
+$("#crX").onclick=crClose; $("#crForm").onsubmit=e=>{ e.preventDefault(); CR.onSubmit?.(); };
+function crError(msg,retry){ CR.onSubmit=retry||null; crSet([el("div","crerr",msg)],[crBtn("Close","",crClose),...(retry?[crBtn("Try again","go",retry,true)]:[])]); }
+const imgTokens=async blob=>{ const bm=await createImageBitmap(blob); let w=bm.width,h=bm.height; bm.close?.(); const m=Math.max(w,h); if(m>1568){ w*=1568/m; h*=1568/m; } return Math.ceil(w*h/750); };
+const blobB64=blob=>new Promise((res,rej)=>{ const r=new FileReader(); r.onload=()=>res(String(r.result).split(",")[1]); r.onerror=()=>rej(r.error); r.readAsDataURL(blob); });
+function clErrText(status,data,retryAfter){ const api=data?.error?.message?String(data.error.message).slice(0,300):"";
+  if(status===401) return "Claude didn't accept that key. Check it and try again, or press Forget key and paste a new one.";
+  if(status===403) return "That key isn't allowed to use this model. "+api;
+  if(status===404) return "That model isn't available to this key. Pick another model. "+api;
+  if(status===413) return "The request was too big. Try again later with fewer sheets.";
+  if(status===429) return "Claude is rate-limiting this key or the account is out of credit"+(retryAfter?` (try again in ${retryAfter} s)`:"")+". "+api;
+  if(status===400&&/credit/i.test(api)) return "The Anthropic account is out of credit. Add credit at console.anthropic.com, then try again.";
+  if(status>=500) return "Claude is busy or having trouble right now ("+status+"). Try again in a minute. "+api;
+  return `Claude refused the request (${status}). ${api}`; }
+async function clCall({model,key,system,content,maxTokens,signal}){
+  const mk=fb=>{ const headers={"content-type":"application/json","x-api-key":key,"anthropic-version":"2023-06-01","anthropic-dangerous-direct-browser-access":"true"};
+    const body={model:model.id,max_tokens:maxTokens,system,messages:[{role:"user",content}]};
+    if(fb){ headers["anthropic-beta"]="server-side-fallback-2026-07-01"; body.fallbacks="default"; }
+    return fetch("https://api.anthropic.com/v1/messages",{method:"POST",headers,body:JSON.stringify(body),signal}); };
+  const fb=model.id!=="claude-haiku-5-5"; let res=await mk(fb), data=await res.json().catch(()=>null);
+  if(res.status===400 && fb && /fallback|beta/i.test(data?.error?.message||"")){ res=await mk(false); data=await res.json().catch(()=>null); }
+  if(!res.ok){ const e=new Error(clErrText(res.status,data,res.headers.get("retry-after"))); e.status=res.status; throw e; }
+  return data; }
+function clParseJSON(text){ const t=String(text||"").replace(/```(?:json)?/gi,""); const a=t.indexOf("{"), b=t.lastIndexOf("}"); if(a<0||b<=a) throw new Error("Claude's answer wasn't in the expected shape (no JSON found).");
+  try{ return JSON.parse(t.slice(a,b+1)); }catch{ throw new Error("Claude's answer wasn't valid JSON, so nothing was saved."); } }
+async function claudeRun(spec){
+  if(!st.gid){ toast("Open a game first."); return; } crOpen(spec.title); CR.ctrl=new AbortController(); const ctrl=CR.ctrl; CR.onSubmit=null;
+  crSet([el("div","crnote",spec.preparing||"Getting things ready…"),el("div","crprog")],[crBtn("Cancel","",crClose)]);
+  let prep; try{ prep=await spec.prepare(t=>{ const p=$("#crBody .crprog"); if(p) p.textContent=t; },ctrl.signal); }catch(e){ if(ctrl.signal.aborted) return; crError(e.message||String(e),null); return; }
+  if(ctrl.signal.aborted) return; crConfirm(spec,prep); }
+function crConfirm(spec,prep){
+  const body=[]; body.push(el("div","crnote","This sends the following to Anthropic's Claude API, and nothing else:"));
+  const ul=el("ul","crlist"); for(const l of prep.lines) ul.append(el("li",null,l)); body.push(ul);
+  const sel=el("select"); sel.id="crModel"; sel.setAttribute("aria-label","Model"); const mem=ls.get("tt_claude_model")||CL_MODELS[0].id; for(const m of CL_MODELS){ const o=el("option",null,m.label); o.value=m.id; sel.append(o); } sel.value=CL_MODELS.some(m=>m.id===mem)?mem:CL_MODELS[0].id;
+  const r1=el("div","crrow"); const l1=el("label",null,"Model"); l1.htmlFor="crModel"; r1.append(l1,sel); body.push(r1);
+  const est=el("div","crest"); body.push(est);
+  const upd=()=>{ const m=CL_MODELS.find(x=>x.id===sel.value), iT=prep.inTok, oT=spec.outEst||3000, c=clCost(m,iT,oT); est.replaceChildren(el("span","crnote","Estimated cost of this run"),el("b",null,"about "+usd(c)),
+      el("span","crnote",`about ${iT.toLocaleString()} tokens in, ${oT.toLocaleString()} out (a guess; the real figure is shown after).`)); ls.set("tt_claude_model",m.id); };
+  sel.onchange=upd; upd();
+  const saved=getCK(); let keyIn=null, remember=null;
+  const kr=el("div","crrow"); const kl=el("label",null,"Your API key");
+  if(saved){ const k=el("div","crkey"); k.append(el("span","crok","saved in this browser"),(()=>{ const f=crBtn("Forget key","",()=>{ setCK(""); crConfirm(spec,prep); }); return f; })()); kr.append(kl,k); }
+  else { keyIn=el("input"); keyIn.type="password"; keyIn.id="crKey"; keyIn.autocomplete="off"; keyIn.spellcheck=false; keyIn.placeholder="sk-ant-…"; kl.htmlFor="crKey"; kr.append(kl,keyIn);
+    remember=el("input"); remember.type="checkbox"; remember.checked=true; remember.id="crRem"; const rl=el("label",null," remember it in this browser"); rl.htmlFor="crRem"; rl.style.color="#8a8a90"; const rw=el("div","crkey"); rw.append(remember,rl); body.push(kr,rw); }
+  if(saved) body.push(kr);
+  body.push(el("div","crsafe","Your key stays in this browser only. It is never put on GitHub or on the site's server, never in an export, and goes only to Anthropic."));
+  const runs=clRuns(); if(runs.length) body.push(el("div","crnote",`Spent through this page so far: ${usd(clSpent())} over ${runs.length} run${runs.length>1?"s":""} (this browser's record; Anthropic's console is the real bill).`));
+  const go=crBtn("Send to Claude","go",null,true); const msg=el("div","crerr"); body.push(msg);
+  CR.onSubmit=()=>{ let key=saved; if(!key){ key=(keyIn.value||"").trim(); if(!/^sk-ant-[A-Za-z0-9_-]{10,}$/.test(key)){ msg.textContent="That doesn't look like an Anthropic key (they start with sk-ant-). Paste it again."; keyIn.focus(); return; } if(remember.checked) setCK(key); }
+    crSend(spec,prep,CL_MODELS.find(x=>x.id===sel.value),key); };
+  crSet(body,[crBtn("Cancel","",crClose),go]); setTimeout(()=>(keyIn||go).focus(),30); }
+async function crSend(spec,prep,model,key){
+  CR.ctrl=new AbortController(); const ctrl=CR.ctrl, t0=Date.now(); CR.onSubmit=null; const tm=el("span","crprog","0:00");
+  crSet([el("div","crnote",`Claude (${model.label.split(" ·")[0]}) is working. This can take a minute or two.`),tm],[crBtn("Cancel","",crClose)]);
+  const tick=setInterval(()=>{ const s=Math.floor((Date.now()-t0)/1000); tm.textContent=`${Math.floor(s/60)}:${String(s%60).padStart(2,"0")}`; },500);
+  try{ const data=await clCall({model,key,system:prep.system,content:prep.content,maxTokens:spec.maxTokens||16000,signal:ctrl.signal}); clearInterval(tick);
+    const u=data.usage||{}, inT=(u.input_tokens||0)+(u.cache_creation_input_tokens||0)+(u.cache_read_input_tokens||0), outT=u.output_tokens||0, cost=clCost(model,inT,outT);
+    const rs=clRuns(); rs.push({at:new Date().toISOString(),game:st.gid,what:spec.title,model:model.id,inT,outT,cost:+cost.toFixed(5)}); ls.set("tt_claude_runs",rs.slice(-200));
+    const text=(data.content||[]).filter(b=>b.type==="text").map(b=>b.text).join(""); CR.lastText=text;
+    const costLine=el("div","crnote",`Cost: ${usd(cost)} (${inT.toLocaleString()} tokens in, ${outT.toLocaleString()} out). Total through this page: ${usd(clSpent())}.`);
+    if(data.stop_reason==="refusal") return crSet([el("div","crerr","Claude declined this request, so nothing was saved. Try another model, or use the copy-prompt route."),costLine],[crBtn("Close","",crClose)]);
+    if(data.stop_reason==="max_tokens" && !text.trim()) return crSet([el("div","crerr","Claude ran out of room before answering, so nothing was saved."),costLine],[crBtn("Close","",crClose)]);
+    let obj; try{ obj=clParseJSON(text); }catch(e){ return crSet([el("div","crerr",e.message),costLine],[crBtn("Copy Claude's answer","",()=>navigator.clipboard?.writeText(CR.lastText).then(()=>toast("Copied."))),crBtn("Close","go",crClose,true)]); }
+    let saved; try{ saved=await spec.save(obj,{model:model.id,inputTokens:inT,outputTokens:outT,costUsd:+cost.toFixed(5)}); }
+    catch(e){ return crSet([el("div","crerr","Claude answered, but saving failed: "+(e.message||e)),costLine],[crBtn("Copy Claude's answer","",()=>navigator.clipboard?.writeText(CR.lastText).then(()=>toast("Copied."))),crBtn("Close","go",crClose,true)]); }
+    CR.onSubmit=crClose; crSet([el("div","crok",saved||"Saved."),costLine,el("div","crnote",`Your estimate was about ${usd(clCost(model,prep.inTok,spec.outEst||3000))}.`)],[crBtn("Done","go",crClose,true)]);
+  }catch(e){ clearInterval(tick); if(ctrl.signal.aborted) return; const bad=e?.status===401;
+    if(bad) setCK("");
+    crError(e?.status?e.message:"Couldn't reach api.anthropic.com. Check the connection (a blocker or VPN can stop it) and try again.",()=>crConfirm(spec,prep)); } }
+// ---- Orient, run with Claude ----
+const ORIENT_SYSTEM=`You are helping analyse one recorded game for Director's Cut, a tool that files screenshots as evidence. You are shown "skim" contact sheets: one small frame per second of the whole game, packed into sheets, the video time printed on each small picture. This is wave 0, ORIENT: before any targeted pictures are taken, work out the game.
+Work out: what can be tracked in this game (numbers on screen, events, states), what each thing is for, how the pieces relate under the hood (what drives what), what matters and what does not (judged against the person's brief).
+Reply with ONE JSON object and nothing else (no prose, no markdown fence):
+{"summary": "what the game is and how it works, at most 1200 characters",
+ "trackables": [{"id":"short_id","name":"...","where":"where on screen","region":"a profile region id if one fits","purpose":"why it matters","relatesTo":["other ids it drives or is driven by"],"importance":"high|medium|low","cue":"what you see when it changes","kind":"number|event|state","lane":"decision|outcome|threat|opportunity|check|build|capture|sea|reading|stage|other"}],
+ "ignore": [{"what":"...","why":"..."}],
+ "profileAdditions": {"regions":[{"id":"short_id","label":"...","box":[x,y,width,height each 0 to 1 of the frame],"read":"what to read there"}],"moments":["plain-language rule for a significant moment"],"why":"why the shared profile needs these"}}
+Rules: report only what the sheets show; never invent numbers. 8 to 20 trackables. Use lane "reading" for numbers read off the HUD, and the matching moment category for events. Leave out profileAdditions unless the profile you were given lacks a region or rule you needed. relatesTo uses ids from your own trackables.`;
+async function orientPrepare(prog,signal){
+  const sk=st.skim; if(!sk?.sheets) throw new Error("Run the skim first (Parse › Plan › Run skim). Claude reads the skim sheets.");
+  const type=st.plan?.gameType||"roworld", brief=(st.plan?.brief||"").trim()||DEFAULT_BRIEF; let profile=null; try{ profile=(await api(`profile/${encodeURIComponent(type)}`)).profile; }catch{}
+  const MAXS=60, all=[...Array(sk.sheets).keys()], pick=all.length>MAXS?Array.from({length:MAXS},(_,i)=>all[Math.floor(i*all.length/MAXS)]):all, per=sk.perSheet/(sk.fps||1), sheets=[]; let imgTok=0;
+  for(let i=0;i<pick.length;i++){ if(signal.aborted) throw new Error("cancelled"); prog(`Getting skim sheet ${i+1} of ${pick.length}…`);
+    const blob=await (await api(`skimimg/${encodeURIComponent(st.gid)}/${pick[i]}`)).blob(); imgTok+=await imgTokens(blob); sheets.push({n:pick[i],b64:await blobB64(blob)}); }
+  const ptxt=profile?JSON.stringify({name:profile.name,regions:profile.regions,moments:profile.moments}).slice(0,6000):"(no profile saved for this game type yet)";
+  const intro=`Game ${st.gid}, type ${type}. Video length ${ft(sk.duration||st.dur||0)}.\nThe person's brief: ${brief}\nThe ${type} profile (screen regions and rules already known): ${ptxt}\nThe sheets follow in video order.`;
+  const content=[{type:"text",text:intro}]; const cols=sk.cols||6, rows=sk.rows||5;
+  for(const s of sheets){ content.push({type:"text",text:`Sheet ${s.n}: video ${ft(s.n*per)} to ${ft(Math.min(sk.duration||1e9,(s.n+1)*per))}. ${cols} across, ${rows} down, read left to right then top to bottom.`},{type:"image",source:{type:"base64",media_type:"image/jpeg",data:s.b64}}); }
+  content.push({type:"text",text:"Now write the JSON object."});
+  const txtTok=Math.ceil((ORIENT_SYSTEM.length+content.filter(c=>c.type==="text").reduce((a,c)=>a+c.text.length,0))/3.5);
+  const lines=[`${pick.length} skim sheet${pick.length>1?"s":""}${pick.length<sk.sheets?` (an even sample of ${sk.sheets}, to stay cheap)`:""}: small pictures of the game (about ${imgTok.toLocaleString()} tokens)`,
+    `your brief${profile?` and the ${type} profile`:""}, and the instructions (about ${txtTok.toLocaleString()} tokens)`,"no video file and nothing else from your PC"];
+  return {system:ORIENT_SYSTEM,content,inTok:imgTok+txtTok,lines}; }
+async function orientSave(obj,run){ const g=st.gid, j=await api(`orient/${encodeURIComponent(g)}`,{method:"PUT",headers:{"content-type":"application/json"},body:JSON.stringify({...obj,run})});
+  await loadOrient(); tpSteps(); if(!$("#tw").hidden){ renderTree(); renderTw(); } return `Saved: ${j.trackables} things to track${j.profileAdditionsProposed?`, and ${j.profileAdditionsProposed} suggested addition${j.profileAdditionsProposed>1?"s":""} to the shared profile waiting for your OK (Parse panel)`:""}.`; }
+const ORIENT_SPEC={title:"Orient: Claude reads the whole game",preparing:"Getting the skim sheets ready…",outEst:3500,maxTokens:16000,prepare:orientPrepare,save:orientSave};
+function tpRunRow(box){ const r=el("div","tprun"); const go=el("button","tpbtn","▶ Run with Claude"); go.type="button"; go.title="Claude reads the skim and fills in what can be tracked. You see the cost before anything is sent."; go.onclick=()=>claudeRun(ORIENT_SPEC);
+  const cp=el("button","tpbtn2","Copy prompt instead"); cp.type="button"; cp.title="For a Claude chat that has the throw.tools connector"; cp.onclick=orientAsk; r.append(go,cp); box.append(r); }
 const orientLines=label=>{ const t=(st.orient?.trackables||[]).filter(x=>(LANE_INFO[label]?.cats||[]).includes(x.lane)); return t.length?`\nTracked here (Claude's orientation): ${t.map(x=>x.name).join(", ")}`:""; };
 function addMomentAt(t,cat){ if(!st.gid) return null; st.plan=st.plan||{moments:[],status:"draft"};
   const m={id:"u"+Date.now().toString(36), t:+Math.max(0,Math.min(TW.dur,t)).toFixed(2), category:cat, priority:2, reason:"", by:"you", locked:true};

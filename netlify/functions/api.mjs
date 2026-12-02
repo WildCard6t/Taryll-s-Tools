@@ -1,7 +1,7 @@
 // Web API used by the tool pages. Every call needs the header  x-tools-key: <TOOLS_KEY>.
 import { GAME_RE, ID_RE, KINDS, keyOk, listGames, listCaptures, saveCapture, getImage,
   getAnnotations, saveAnnotations, listItems, saveItem, deleteItem,
-  getPlan, getProfile, getSkimIndex, putJSON, putBin, getBin, savePlanMerged, getJSON, listKeys } from "../lib/store.mjs";
+  getPlan, getProfile, getSkimIndex, putJSON, putBin, getBin, savePlanMerged, getJSON, listKeys, saveOrientation, getOrientation, getProfileProposal } from "../lib/store.mjs";
 import { assignExhibit, recordCapture, recordCrop, recordSkim, recordHud, listEvidence, toCSV, getEvidenceFile,
   upgradeGame, isUpgraded, getRecord, setRecycled, buildTree, buildTally, getReadings, gameHistory } from "../lib/evidence.mjs";
 
@@ -149,15 +149,18 @@ export default async (req) => {
     // ---- Claude's proposed recipe for a game (Studio): GET / DELETE /api/proposal/:game ----
     // ---- Wave 0 Orient: Claude's orientation of one game (what can be tracked, why, how it relates) ----
     if (route === "orient" && game) {
-      if (m === "GET") return json({ orient: (await getJSON(`orient/${game}`)) || null });
-      if (m === "DELETE") { await putJSON(`orient/${game}`, null); return json({ ok: true }); }
+      if (m === "GET") return json({ orient: await getOrientation(game) });
+      if (m === "PUT") { let body; try { body = await req.json(); } catch { return bad("Expected JSON"); }
+        try { const r = await saveOrientation(game, body, "Claude (run from the page)", { run: body?.run && typeof body.run === "object" ? { model: String(body.run.model || "").slice(0, 40), inputTokens: +body.run.inputTokens || 0, outputTokens: +body.run.outputTokens || 0, costUsd: +body.run.costUsd || 0 } : undefined }); return json({ ok: true, ...r }); }
+        catch (e) { return bad(String(e.message || e)); } }
+      if (m === "DELETE") { await putJSON(`orient/${game}`, {}); return json({ ok: true }); }
     }
     // ---- additions Claude proposes to a game TYPE's shared profile (e.g. roworld): Terrell accepts or dismisses ----
     if (route === "profileprop" && game) {
       const type = game;
-      if (m === "GET") return json({ proposal: (await getJSON(`profileprop/${type}`)) || null });
-      if (m === "DELETE") { await putJSON(`profileprop/${type}`, null); return json({ ok: true }); }
-      if (m === "POST") { const prop = await getJSON(`profileprop/${type}`); if (!prop) return bad("Nothing to accept", 404);
+      if (m === "GET") return json({ proposal: await getProfileProposal(type) });
+      if (m === "DELETE") { await putJSON(`profileprop/${type}`, {}); return json({ ok: true }); }
+      if (m === "POST") { const prop = await getProfileProposal(type); if (!prop) return bad("Nothing to accept", 404);
         const cur = (await getProfile(type)) || { name: type, regions: [], moments: [] }, have = new Set((cur.regions || []).map((r) => r.id));
         const regions = [...(cur.regions || []), ...(prop.regions || []).filter((r) => r && r.id && !have.has(r.id))];
         const moments = [...(cur.moments || []), ...(prop.moments || []).filter((x) => !(cur.moments || []).includes(x))];

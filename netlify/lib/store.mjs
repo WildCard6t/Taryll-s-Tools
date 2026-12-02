@@ -107,3 +107,37 @@ export async function savePlanMerged(game, incoming, by) {
   await putJSON(`plan/${game}`, plan);
   return plan;
 }
+
+// ---------- Wave 0 Orient: one validation + save path for the connector tool AND the page's "Run with Claude" ----------
+export const TRACK_LANES = ["decision", "outcome", "threat", "opportunity", "check", "build", "capture", "sea", "reading", "stage", "other"];
+const clip = (v, n) => String(v ?? "").slice(0, n);
+const slug = (v) => String(v ?? "").toLowerCase().replace(/[^a-z0-9_-]+/g, "_").replace(/^_+|_+$/g, "").slice(0, 40);
+export function cleanOrientation(b) {
+  if (!b || typeof b !== "object") throw new Error("Expected an orientation object");
+  const seen = new Set();
+  const trackables = (Array.isArray(b.trackables) ? b.trackables : []).slice(0, 40).map((t, i) => {
+    let id = slug(t?.id || t?.name) || "t" + (i + 1); while (seen.has(id)) id += "_"; seen.add(id);
+    return { id, name: clip(t?.name || id, 60), region: t?.region ? clip(t.region, 40) : undefined, where: t?.where ? clip(t.where, 120) : undefined, purpose: clip(t?.purpose, 240),
+      relatesTo: (Array.isArray(t?.relatesTo) ? t.relatesTo : []).map(slug).filter(Boolean).slice(0, 8), importance: ["high", "medium", "low"].includes(t?.importance) ? t.importance : "medium",
+      cue: t?.cue ? clip(t.cue, 200) : undefined, kind: ["number", "event", "state"].includes(t?.kind) ? t.kind : undefined, lane: TRACK_LANES.includes(t?.lane) ? t.lane : undefined };
+  }).filter((t) => t.name);
+  if (!trackables.length) throw new Error("No trackables in the orientation");
+  const known = new Set(trackables.map((t) => t.id)); for (const t of trackables) t.relatesTo = t.relatesTo.filter((r) => known.has(r) && r !== t.id);
+  const ignore = (Array.isArray(b.ignore) ? b.ignore : []).slice(0, 20).map((x) => ({ what: clip(x?.what, 80), why: clip(x?.why, 160) })).filter((x) => x.what);
+  let pa = null; const p = b.profileAdditions;
+  if (p && typeof p === "object") {
+    const regions = (Array.isArray(p.regions) ? p.regions : []).slice(0, 12).map((r) => ({ id: slug(r?.id || r?.label), label: clip(r?.label, 60), box: Array.isArray(r?.box) && r.box.length === 4 ? r.box.map((n) => Math.min(1, Math.max(0, +n || 0))) : null, read: clip(r?.read, 160) })).filter((r) => r.id && r.box);
+    const moments = (Array.isArray(p.moments) ? p.moments : []).slice(0, 12).map((m) => clip(m, 240)).filter(Boolean);
+    if (regions.length || moments.length) pa = { regions, moments, why: p.why ? clip(p.why, 300) : undefined };
+  }
+  return { summary: clip(b.summary, 1500), trackables, ignore, profileAdditions: pa };
+}
+export async function saveOrientation(game, body, by = "Claude", extra = {}) {
+  const c = cleanOrientation(body), plan = await getPlan(game), type = plan?.gameType || "roworld";
+  await putJSON(`orient/${game}`, { summary: c.summary, trackables: c.trackables, ignore: c.ignore, gameType: type, by, savedAt: new Date().toISOString(), ...extra });
+  let proposed = 0;
+  if (c.profileAdditions) { await putJSON(`profileprop/${type}`, { ...c.profileAdditions, fromGame: game, proposedAt: new Date().toISOString() }); proposed = c.profileAdditions.regions.length + c.profileAdditions.moments.length; }
+  return { trackables: c.trackables.length, profileAdditionsProposed: proposed, gameType: type };
+}
+export async function getOrientation(game) { const o = await getJSON(`orient/${game}`); return o && Array.isArray(o.trackables) ? o : null; }
+export async function getProfileProposal(type) { const p = await getJSON(`profileprop/${type}`); return p && (p.regions?.length || p.moments?.length) ? p : null; }

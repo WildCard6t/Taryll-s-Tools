@@ -6,7 +6,7 @@ import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js";
 import { z } from "zod";
 import { GAME_RE, ID_RE, keyOk, listGames, listCaptures, getImage, getAnnotations, saveAnnotations,
-  listItems, getItem, saveItem, getPlan, getProfile, getSkimIndex, putJSON, getBin, listKeys, savePlanMerged, getJSON } from "../lib/store.mjs";
+  listItems, getItem, saveItem, getPlan, getProfile, getSkimIndex, putJSON, getBin, listKeys, savePlanMerged, getJSON, saveOrientation, getOrientation, getProfileProposal } from "../lib/store.mjs";
 import { listEvidence, toCSV, getEvidenceFile, upgradeGame, isUpgraded, sha256, buildTree, buildTally, getReadings, saveReadings, gameHistory } from "../lib/evidence.mjs";
 
 const text = (v) => ({ content: [{ type: "text", text: typeof v === "string" ? v : JSON.stringify(v, null, 1) }] });
@@ -160,18 +160,13 @@ function buildServer() {
       profileAdditions: z.object({ regions: z.array(z.object({ id: z.string().regex(ID_RE), label: z.string().max(60), box: z.array(z.number().min(0).max(1)).length(4), read: z.string().max(160) })).max(12).optional(),
         moments: z.array(z.string().max(240)).max(12).optional(), why: z.string().max(300).optional() }).optional() },
     async ({ game: g, summary, trackables, ignore, profileAdditions }) => {
-      const plan = await getPlan(g), type = plan?.gameType || "roworld";
-      await putJSON(`orient/${g}`, { summary, trackables, ignore: ignore || [], gameType: type, by: "Claude", savedAt: new Date().toISOString() });
-      let proposed = 0;
-      if (profileAdditions && ((profileAdditions.regions || []).length || (profileAdditions.moments || []).length)) {
-        await putJSON(`profileprop/${type}`, { ...profileAdditions, fromGame: g, proposedAt: new Date().toISOString() });
-        proposed = (profileAdditions.regions || []).length + (profileAdditions.moments || []).length; }
-      return text({ ok: true, trackables: trackables.length, profileAdditionsProposed: proposed, note: proposed ? `Terrell will accept or dismiss the ${type} profile additions.` : undefined });
+      const r = await saveOrientation(g, { summary, trackables, ignore, profileAdditions }, "Claude");
+      return text({ ok: true, trackables: r.trackables, profileAdditionsProposed: r.profileAdditionsProposed, note: r.profileAdditionsProposed ? `Terrell will accept or dismiss the ${r.gameType} profile additions.` : undefined });
     });
   server.tool("get_orientation",
     "Director's Cut: this game's wave-0 orientation (summary, trackables with purpose, relationships, importance and cues, things to ignore), plus any profile additions still waiting for Terrell. Use it to plan targeted captures and lane searches. Read-only.",
-    { game }, async ({ game: g }) => { const o = await getJSON(`orient/${g}`); const type = o?.gameType || (await getPlan(g))?.gameType || "roworld";
-      return text({ orientation: o || null, pendingProfileAdditions: (await getJSON(`profileprop/${type}`)) || null, hint: o ? undefined : "No orientation yet: read the skim and call save_orientation." }); });
+    { game }, async ({ game: g }) => { const o = await getOrientation(g); const type = o?.gameType || (await getPlan(g))?.gameType || "roworld";
+      return text({ orientation: o, pendingProfileAdditions: await getProfileProposal(type), hint: o ? undefined : "No orientation yet: read the skim and call save_orientation." }); });
 
   // Lane search: Terrell presses "Find" on one Timeline lane; Claude looks for that kind of moment only
   server.tool("propose_moments",
