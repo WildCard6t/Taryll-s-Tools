@@ -326,6 +326,14 @@ body.dragging::after{content:"Drop the video to open it";position:fixed;inset:10
 .tw .tphint{color:#5e5e64;font-size:12px}
 .tw #tpRack .rack{max-height:none;border:1px solid var(--e-line)} .tw #tpRack .tabs button{font-size:12.5px;padding:10px 2px}
 .tw .tpback{width:100%;text-align:left}
+.tw .tpgh{display:flex;gap:8px;align-items:baseline;margin:8px 0 2px;padding-top:6px;border-top:1px solid #222226} .tw .tpgh:first-child{margin-top:0;border-top:0;padding-top:0}
+.tw .tpgh b{font:600 11.5px "Barlow",sans-serif;color:#68b394;text-transform:uppercase;letter-spacing:.08em} .tw .tpgh span{color:#5e5e64;font-size:11.5px}
+.tw .tporient{border-top:1px solid #222226;padding-top:8px;display:grid;gap:7px}
+.tw .tpoh{font:600 11px "Barlow",sans-serif;text-transform:uppercase;letter-spacing:.1em;color:#a8a8ae}
+.tw .tposum{color:#b2b2b8;font-size:13px;line-height:1.4;display:-webkit-box;-webkit-line-clamp:5;-webkit-box-orient:vertical;overflow:hidden}
+.tw .tpochips{display:flex;flex-wrap:wrap;gap:5px} .tw .tpochip{border:1px solid #2c2c30;border-radius:4px;padding:2px 7px;font-size:12px;color:#8a8a90;background:#1a1a1d;cursor:help}
+.tw .tpochip.high{color:#e2e2e6;border-color:#68b394} .tw .tpochip.medium{color:#c8c8cc}
+.tw .tpprop{border:1px solid #3a3a40;border-left:3px solid #d9b36c;border-radius:5px;padding:8px;display:grid;gap:4px} .tw .tpprop b{color:#e2e2e6;font-weight:600;font-size:13px}
 .tw.parse .twband[data-lane]{cursor:copy}
 /* ---- stage bar: the pipeline Import > Parse > Manage > Library > Analyse, always on top ---- */
 :root{--sbh:76px}
@@ -715,7 +723,8 @@ body.studio #studioBtn{background:#68b394;color:#0f1512;border-color:#68b394}
       <div class="tpdock" id="tpDockBox"><div class="tph"><b>Video</b><span class="tpdim" id="tpVidNote"></span><button class="tpfold" id="tpFold" type="button" title="Hide or show the video">▾</button></div><div id="tpDock"></div></div>
       <div class="tpbox"><div class="tph"><b>Adding timestamps</b><span class="tpdim">baseline first, then everything else</span></div><div class="tpsteps" id="tpSteps"></div>
         <div class="tpadd"><select id="tpCat" aria-label="Type of moment to add"></select><button class="tpbtn" id="tpAdd" type="button">＋ Add at playhead</button></div>
-        <div class="tphint">Or double-click an empty spot on a lane to add that lane's type there. ⌕ Find on a lane asks Claude to look for it.</div></div>
+        <div class="tphint">Or double-click an empty spot on a lane to add that lane's type there. ⌕ Find on a lane asks Claude to look for it.</div>
+        <div class="tporient" id="tpOrient" hidden></div></div>
       <div id="tpRack"></div>
     </aside>
   </div>
@@ -2101,7 +2110,7 @@ const RF=[["troops","Troops"],["max","Max"],["regen","+/s"],["gold","Gold"],["la
 let lastData=null;
 async function loadData(){
   if(!st.gid){ $("#dataBox").replaceChildren(el("div","empty","Open a game first.")); return; } if(!online){ showKey(true); return; }
-  try{ lastData=(await api(`data/${encodeURIComponent(st.gid)}`)).data; try{ lastData.stages=(await api(`stages/${encodeURIComponent(st.gid)}`)).stages; }catch{} renderData(lastData); }catch(e){ $("#dataBox").replaceChildren(el("div","warn","Couldn't load the data: "+e.message)); }
+  try{ lastData=(await api(`data/${encodeURIComponent(st.gid)}`)).data; try{ lastData.stages=(await api(`stages/${encodeURIComponent(st.gid)}`)).stages; }catch{} try{ lastData.orient=(await api(`orient/${encodeURIComponent(st.gid)}`)).orient; }catch{} renderData(lastData); }catch(e){ $("#dataBox").replaceChildren(el("div","warn","Couldn't load the data: "+e.message)); }
 }
 const chips=(obj,lab=k=>k)=>{ const d=el("div","tally"); const ks=Object.keys(obj||{}); if(!ks.length) d.append(el("span","empty","none")); for(const k of ks){ const s=el("span"); s.append(lab(k)+" ",el("b",null,String(obj[k]))); d.append(s); } return d; };
 const fmtVals=v=>v?RF.filter(([k])=>v[k]!=null).map(([k,l])=>`${l} ${typeof v[k]==="boolean"?(v[k]?"yes":"no"):v[k]}`).join(" · ")||"—":"—";
@@ -2110,6 +2119,11 @@ function deltaCell(ch){ const td=el("td"); if(!ch||!Object.keys(ch).length){ td.
 function table(heads,rows){ const t=el("table","dt"), h=el("tr"); heads.forEach(x=>h.append(el("th",null,x))); t.append(h); rows.forEach(r=>t.append(r)); return t; }
 function renderData(d){
   const box=$("#dataBox"); box.textContent=""; const L=k=>CAT[k]?.label||k; anaTiles(d); $("#anaGid").textContent=st.gid||"";
+  const o=d.orient; if(o?.trackables?.length){ box.append(el("h3",null,`What can be tracked · Claude's orientation (wave 0)`), el("div","empty",o.summary));
+    const name=Object.fromEntries(o.trackables.map(t=>[t.id,t.name]));
+    box.append(table(["Importance","What","Where","Why it matters","Relates to","Cue"],o.trackables.slice().sort((a,b)=>IMP_ORDER[a.importance]-IMP_ORDER[b.importance]).map(t=>{ const tr=el("tr");
+      tr.append(el("td",t.importance==="high"?"up":"",t.importance),el("td",null,t.name),el("td",null,t.where||t.region||""),el("td",null,t.purpose),el("td",null,(t.relatesTo||[]).map(i=>name[i]||i).join(", ")),el("td",null,t.cue||"")); return tr; })));
+    if(o.ignore?.length){ box.append(el("h3",null,"Can be ignored"), chips(Object.fromEntries(o.ignore.map(x=>[x.what,"·"])))); } }
   const sg=d.stages; if(sg?.stages?.length && sg.status!=="dismissed"){ box.append(el("h3",null,`Stages · ${sg.status==="approved"?"approved":"proposed by Claude"}`));
     box.append(table(["From","Stage","Game clock","Evidence"],sg.stages.map((s,i)=>{ const tr=el("tr"); const end=sg.stages[i+1]?.t; tr.append(el("td",null,`${fmt(s.t)}${end!=null?"–"+fmt(end):""}`),el("td",null,s.name),el("td",null,s.clock||""),el("td",null,s.exhibit||"")); tr.title=s.why||""; tr.style.cursor="pointer"; tr.onclick=()=>{ vid.currentTime=s.t; vid.pause(); draw(); }; return tr; }))); }
   box.append(el("h3",null,`Shots · ${d.shots.kept} kept, ${d.shots.recycled} in the bin`), chips(d.shots.byCategory,L), chips(d.shots.byPlacedBy));
@@ -2329,7 +2343,7 @@ function renderTree(){
       const fb=el("button","lfind",pc?`⌕ ${pc}?`:"⌕ Find"); fb.type="button"; fb.title=pc?`${pc} proposed by Claude (dashed on the row). Click to check for new ones.`:`Ask Claude to search the footage for ${label.toLowerCase()} moments. Copies a prompt; its finds come back dashed on this row for you to keep or drop.`;
       fb.onclick=e=>{ e.stopPropagation(); pc?laneFindCheck(false):laneFind(label); }; fb.ondblclick=e=>e.stopPropagation(); top.append(fb); }
     top.append(el("span","ct",String(n)));
-    r.append(top,el("div","tl2",info.sub)); r.title=`${label}: ${info.sub}.\nHow it fills: ${info.how}.\nClick: show this lane. Double-click: fold or unfold it.`;
+    r.append(top,el("div","tl2",info.sub)); r.title=`${label}: ${info.sub}.\nHow it fills: ${info.how}.${orientLines(label)}\nClick: show this lane. Double-click: fold or unfold it.`;
     r.onclick=()=>{ TW.selLane=label; renderTree(); const y=TW.laneTop[label]; if(y!=null) $("#twScroll").scrollTo({top:Math.max(0,y-60),behavior:"smooth"}); flashLane(label); };
     r.ondblclick=()=>{ TW.closed.has("l:"+label)?TW.closed.delete("l:"+label):TW.closed.add("l:"+label); renderTree(); renderTw(); };
     box.append(r); }
@@ -2760,7 +2774,8 @@ async function openParse(tab){
   if(!online){ showKey(true); return; } if(!st.gid){ openGames(); toast("Pick a game first."); return; }
   setStudio(false);
   if(!PARSE.on){ PARSE.on=true; $("#tw").classList.add("parse"); moveInto($("#screen"),$("#tpDock")); moveInto($("#transport"),$("#tpDock")); moveInto(document.querySelector(".rack"),$("#tpRack")); }
-  if($("#tw").hidden) await openTimeline(); else renderTw();
+  if(st.orientFor!==st.gid) await loadOrient();
+  if($("#tw").hidden) await openTimeline(); else { renderTree(); renderTw(); }
   if(Math.abs((vid.currentTime||0)-TW.playT)>0.05) vid.currentTime=TW.playT;
   if(tab) showTab(tab); tpShow("parse"); markStage("parse",{cap:"baseline"}[tab]||tab||"plan"); tpFill(); sizeScreen(); draw();
 }
@@ -2772,13 +2787,47 @@ function tpFill(){ const s=$("#tpCat"); if(!s.options.length) for(const c of PAR
 function tpGo(tab,sel){ tpShow("parse"); showTab(tab); setTimeout(()=>{ const n=$(sel); n?.scrollIntoView({block:"center",behavior:"smooth"}); n?.focus?.(); },60); }
 function tpSteps(){ const box=$("#tpSteps"); if(!box) return; box.textContent=""; const ms=st.plan?.moments||[], done=new Set(TW.caps.map(c=>c.momentId).filter(Boolean));
   const sweeps=TW.caps.filter(isSweep).length, prop=ms.filter(m=>m.by==="claude"&&!m.approved&&!m.locked).length, mine=ms.filter(m=>m.by==="you").length, todo=ms.filter(m=>!done.has(m.id)).length;
-  const rows=[["Brief",!!(st.plan?.brief||"").trim(),(st.plan?.brief||"").trim()?"saved":"what Claude should look for",()=>tpGo("plan","#brief")],
-    ["Skim",!!st.skim?.sheets,st.skim?.sheets?`${st.skim.sheets} sheets`:"1 frame a second for Claude",()=>tpGo("plan","#runSkim")],
-    ["Baseline",sweeps>0,sweeps?`${sweeps} sweep shots`:"run it first",()=>tpGo("cap","#rcpProto, .pane[data-pane=cap] .btn")],
-    ["Ask Claude for moments",ms.some(m=>m.by==="claude"),prop?`${prop} waiting for you`:ms.some(m=>m.by==="claude")?"answered":"copy the prompt",()=>tpGo("plan","#copyPrompt")],
-    ["Add your own",mine>0,mine?`${mine} added`:"type + Add at playhead",()=>$("#tpCat").focus()],
-    ["Approve & collect",ms.length>0&&todo===0,todo?`${todo} without pictures`:ms.length?"all collected":"after moments",()=>tpGo("plan","#approve")]];
-  rows.forEach(([label,ok,sub,go],i)=>{ const b=el("button","tpstep"+(ok?" done":"")); b.type="button"; b.append(el("i",null,ok?"✓":String(i+1)),el("span",null,label),el("small",null,sub)); b.onclick=go; box.append(b); }); }
+  const o=st.orient;
+  // the waves: understand first (0), then the automatic baseline (1), then timestamps aimed at what matters (2)
+  const waves=[["Wave 0 · Orient","understand the game before taking pictures",[
+      ["Brief",!!(st.plan?.brief||"").trim(),(st.plan?.brief||"").trim()?"saved":"what Claude should look for",()=>tpGo("plan","#brief")],
+      ["Skim",!!st.skim?.sheets,st.skim?.sheets?`${st.skim.sheets} sheets`:"1 frame a second for Claude",()=>tpGo("plan","#runSkim")],
+      ["Claude orients",!!o,o?`${o.trackables.length} things to track`:"copy the prompt",()=>orientAsk()]]],
+    ["Wave 1 · Baseline","automatic: sweeps and screen changes",[
+      ["Baseline",sweeps>0,sweeps?`${sweeps} sweep shots`:"run it",()=>tpGo("cap","#rcpProto, .pane[data-pane=cap] .btn")]]],
+    ["Wave 2 · Targeted","timestamps aimed at what matters",[
+      ["Ask Claude for moments",ms.some(m=>m.by==="claude"),prop?`${prop} waiting for you`:ms.some(m=>m.by==="claude")?"answered":"copy the prompt",()=>tpGo("plan","#copyPrompt")],
+      ["Add your own",mine>0,mine?`${mine} added`:"type + Add at playhead",()=>$("#tpCat").focus()],
+      ["Approve & collect",ms.length>0&&todo===0,todo?`${todo} without pictures`:ms.length?"all collected":"after moments",()=>tpGo("plan","#approve")]]]];
+  let n=0; for(const [title,sub,rows] of waves){ const h=el("div","tpgh"); h.append(el("b",null,title),el("span",null,sub)); box.append(h);
+    for(const [label,ok,s,go] of rows){ n++; const b=el("button","tpstep"+(ok?" done":"")); b.type="button"; b.append(el("i",null,ok?"✓":String(n)),el("span",null,label),el("small",null,s)); b.onclick=go; box.append(b); } }
+  tpOrientCard(); }
+// ---------- Wave 0 · Orient: Claude's reading of the whole game, saved per game ----------
+async function loadOrient(){ if(!st.gid) return; const type=st.plan?.gameType||"roworld";
+  try{ st.orient=(await api(`orient/${encodeURIComponent(st.gid)}`)).orient; }catch{ st.orient=null; }
+  try{ st.profProp=(await api(`profileprop/${encodeURIComponent(type)}`)).proposal; }catch{ st.profProp=null; }
+  st.orientFor=st.gid; }
+function orientAsk(){ if(!st.gid) return; const type=st.plan?.gameType||"roworld";
+  const txt=`Orient on ${st.gid} in Director's Cut (throw.tools), wave 0. Read my brief (get_plan), the ${type} profile (get_profile) and the whole skim (get_skim: the index first, then the sheets). Work out what can be tracked in this game, what each thing is for, how they relate under the hood (what drives what), what matters and what doesn't. Save it with save_orientation: a short summary, the trackables (name, where on screen, purpose, relatesTo, importance, the cue that shows it changing, and the lane it belongs to) and an ignore list. If the ${type} profile is missing a screen region or rule you needed, add it as profileAdditions (I accept or dismiss it). Also propose the stages with propose_stages. Don't take any pictures.`;
+  TW.orientWait=true; navigator.clipboard.writeText(txt).then(()=>toast("Orient prompt copied. Paste it into Claude; its orientation shows here when you come back."),()=>prompt("Copy this into Claude:",txt)); }
+async function orientCheck(){ const had=!!st.orient; await loadOrient(); if(st.orient){ TW.orientWait=false; if(!had) toast(`Claude's orientation is in: ${st.orient.trackables.length} things to track.`); }
+  try{ TW.stages=(await api(`stages/${encodeURIComponent(st.gid)}`)).stages; }catch{}
+  if(!$("#tw").hidden){ renderTree(); renderTw(); } }
+addEventListener("focus",()=>{ if(TW.orientWait) orientCheck(); });
+const IMP_ORDER={high:0,medium:1,low:2};
+function tpOrientCard(){ const box=$("#tpOrient"); if(!box) return; box.textContent=""; const o=st.orient, p=st.profProp;
+  if(!o&&!p){ box.hidden=true; return; } box.hidden=false;
+  if(o){ box.append(el("div","tpoh","What Claude understood")); box.append(el("div","tposum",o.summary));
+    const hi=el("div","tpochips"); for(const t of o.trackables.slice().sort((a,b)=>IMP_ORDER[a.importance]-IMP_ORDER[b.importance]).slice(0,10)){ const c=el("span","tpochip "+t.importance,t.name); c.title=`${t.importance} importance · ${t.purpose}${t.where?"\nWhere: "+t.where:""}${t.cue?"\nCue: "+t.cue:""}`; hi.append(c); } box.append(hi);
+    const row=el("div","links"); const d=el("button","lnk","All details (Analyse)"); d.onclick=()=>goStage("analyse","data"); const a=el("button","lnk","Ask again"); a.onclick=orientAsk; row.append(d,a); box.append(row); }
+  if(p){ const type=st.plan?.gameType||"roworld", k=(p.regions||[]).length+(p.moments||[]).length; const w=el("div","tpprop");
+    w.append(el("b",null,`Claude proposes ${k} addition${k>1?"s":""} to the shared ${type} profile`));
+    for(const r of p.regions||[]) w.append(el("div","tpdim",`screen region "${r.label}": ${r.read}`)); for(const m of p.moments||[]) w.append(el("div","tpdim",`rule: ${m}`)); if(p.why) w.append(el("div","tpdim",`why: ${p.why}`));
+    const row=el("div","links"); const ok=el("button","lnk","✓  accept into the profile"), no=el("button","lnk","✕  dismiss");
+    ok.onclick=async()=>{ try{ await api(`profileprop/${encodeURIComponent(type)}`,{method:"POST"}); toast(`Added to the ${type} profile.`); }catch(e){ toast("Couldn't accept: "+e.message); } st.profProp=null; tpOrientCard(); };
+    no.onclick=async()=>{ try{ await api(`profileprop/${encodeURIComponent(type)}`,{method:"DELETE"}); }catch{} st.profProp=null; tpOrientCard(); toast("Dismissed."); };
+    row.append(ok,no); w.append(row); box.append(w); } }
+const orientLines=label=>{ const t=(st.orient?.trackables||[]).filter(x=>(LANE_INFO[label]?.cats||[]).includes(x.lane)); return t.length?`\nTracked here (Claude's orientation): ${t.map(x=>x.name).join(", ")}`:""; };
 function addMomentAt(t,cat){ if(!st.gid) return null; st.plan=st.plan||{moments:[],status:"draft"};
   const m={id:"u"+Date.now().toString(36), t:+Math.max(0,Math.min(TW.dur,t)).toFixed(2), category:cat, priority:2, reason:"", by:"you", locked:true};
   st.plan.moments.push(m); st.plan.moments.sort((a,b)=>a.t-b.t); savePlanDoc(); renderPlan(); renderTw(); draw(); return m; }

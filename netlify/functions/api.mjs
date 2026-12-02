@@ -147,6 +147,23 @@ export default async (req) => {
       if (m === "DELETE") { await putJSON(`stages/${game}`, { stages: [], status: "dismissed" }); return json({ ok: true }); }
     }
     // ---- Claude's proposed recipe for a game (Studio): GET / DELETE /api/proposal/:game ----
+    // ---- Wave 0 Orient: Claude's orientation of one game (what can be tracked, why, how it relates) ----
+    if (route === "orient" && game) {
+      if (m === "GET") return json({ orient: (await getJSON(`orient/${game}`)) || null });
+      if (m === "DELETE") { await putJSON(`orient/${game}`, null); return json({ ok: true }); }
+    }
+    // ---- additions Claude proposes to a game TYPE's shared profile (e.g. roworld): Terrell accepts or dismisses ----
+    if (route === "profileprop" && game) {
+      const type = game;
+      if (m === "GET") return json({ proposal: (await getJSON(`profileprop/${type}`)) || null });
+      if (m === "DELETE") { await putJSON(`profileprop/${type}`, null); return json({ ok: true }); }
+      if (m === "POST") { const prop = await getJSON(`profileprop/${type}`); if (!prop) return bad("Nothing to accept", 404);
+        const cur = (await getProfile(type)) || { name: type, regions: [], moments: [] }, have = new Set((cur.regions || []).map((r) => r.id));
+        const regions = [...(cur.regions || []), ...(prop.regions || []).filter((r) => r && r.id && !have.has(r.id))];
+        const moments = [...(cur.moments || []), ...(prop.moments || []).filter((x) => !(cur.moments || []).includes(x))];
+        await putJSON(`profile/${type}`, { ...cur, regions, moments, version: (+cur.version || 1) + 1, lastAcceptedAt: new Date().toISOString() });
+        await putJSON(`profileprop/${type}`, null); return json({ ok: true, regions: regions.length, moments: moments.length }); }
+    }
     if (route === "proposal" && game) {
       if (m === "GET") return json({ proposal: (await getJSON(`proposal/${game}`)) || null });
       if (m === "DELETE") { await putJSON(`proposal/${game}`, { dismissed: true }); return json({ ok: true }); }

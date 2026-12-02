@@ -147,6 +147,32 @@ function buildServer() {
       return text({ ok: true, moments: plan.moments.length, keptLocked: plan.moments.filter((m) => m.locked && m.by !== "claude").length });
     });
 
+  // ---------- Wave 0 Orient: understand the game before targeted capture ----------
+  const TRACK_LANES = [...CATS, "reading", "stage", "other"];
+  server.tool("save_orientation",
+    "Director's Cut WAVE 0 (Orient): after reading the whole skim (get_skim) with Terrell's brief (get_plan) and the game type's profile (get_profile), save your orientation of THIS game: a short summary; the trackables (everything worth tracking: each with an id, name, where on screen (profile region id if one fits), purpose (why it matters), relatesTo (ids it drives or is driven by: the relationships under the hood), importance high|medium|low, the cue that shows it changing, kind number|event|state, and lane = the moment category it belongs to, or 'reading' for numbers read off the HUD); and ignore (things on screen that do not matter, with why). Replaces this game's previous orientation. If the shared profile lacks a screen region or a rule you needed, put it in profileAdditions: it is only PROPOSED, Terrell accepts or dismisses it; never call save_profile for this. Propose the game's stages separately with propose_stages. Take no pictures.",
+    { game,
+      summary: z.string().max(1500),
+      trackables: z.array(z.object({ id: z.string().regex(ID_RE), name: z.string().max(60), region: z.string().max(40).optional(), where: z.string().max(120).optional(),
+        purpose: z.string().max(240), relatesTo: z.array(z.string().regex(ID_RE)).max(8).optional(), importance: z.enum(["high", "medium", "low"]),
+        cue: z.string().max(200).optional(), kind: z.enum(["number", "event", "state"]).optional(), lane: z.enum(TRACK_LANES).optional() })).min(1).max(40),
+      ignore: z.array(z.object({ what: z.string().max(80), why: z.string().max(160) })).max(20).optional(),
+      profileAdditions: z.object({ regions: z.array(z.object({ id: z.string().regex(ID_RE), label: z.string().max(60), box: z.array(z.number().min(0).max(1)).length(4), read: z.string().max(160) })).max(12).optional(),
+        moments: z.array(z.string().max(240)).max(12).optional(), why: z.string().max(300).optional() }).optional() },
+    async ({ game: g, summary, trackables, ignore, profileAdditions }) => {
+      const plan = await getPlan(g), type = plan?.gameType || "roworld";
+      await putJSON(`orient/${g}`, { summary, trackables, ignore: ignore || [], gameType: type, by: "Claude", savedAt: new Date().toISOString() });
+      let proposed = 0;
+      if (profileAdditions && ((profileAdditions.regions || []).length || (profileAdditions.moments || []).length)) {
+        await putJSON(`profileprop/${type}`, { ...profileAdditions, fromGame: g, proposedAt: new Date().toISOString() });
+        proposed = (profileAdditions.regions || []).length + (profileAdditions.moments || []).length; }
+      return text({ ok: true, trackables: trackables.length, profileAdditionsProposed: proposed, note: proposed ? `Terrell will accept or dismiss the ${type} profile additions.` : undefined });
+    });
+  server.tool("get_orientation",
+    "Director's Cut: this game's wave-0 orientation (summary, trackables with purpose, relationships, importance and cues, things to ignore), plus any profile additions still waiting for Terrell. Use it to plan targeted captures and lane searches. Read-only.",
+    { game }, async ({ game: g }) => { const o = await getJSON(`orient/${g}`); const type = o?.gameType || (await getPlan(g))?.gameType || "roworld";
+      return text({ orientation: o || null, pendingProfileAdditions: (await getJSON(`profileprop/${type}`)) || null, hint: o ? undefined : "No orientation yet: read the skim and call save_orientation." }); });
+
   // Lane search: Terrell presses "Find" on one Timeline lane; Claude looks for that kind of moment only
   server.tool("propose_moments",
     "Director's Cut lane search: propose moments of ONE category (e.g. build) after Terrell presses Find on that Timeline lane. Replaces only your earlier unapproved proposals of that category; every other moment in the plan is kept (unlike save_plan). They show dashed on that lane until Terrell keeps or drops each one; pictures are only taken when he presses Approve & collect. Only moments the footage shows: give the video time, a one-line reason (what you saw and where) and, for builds, buildType/owner/x,y. Find the moments with get_skim, get_timeline_picture and get_game_data. " + CAT_DOC,
