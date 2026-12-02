@@ -354,6 +354,20 @@ body{font-family:"Barlow",system-ui,sans-serif}
 .seg button{background:#151517;color:#727278;font:500 13px "Barlow",sans-serif}
 .seg button[aria-pressed="true"],.seg button[data-mode="hood"][aria-pressed="true"]{background:#262629;color:#e2e2e6;box-shadow:inset 0 -2px 0 #68b394}
 .tlwrap{background:#151517;border-color:#2c2c30}
+/* ---- Analyse window: headline tiles, then the tallies and tables in two columns ---- */
+.ana .anag{font:600 15px "JetBrains Mono",monospace;color:#d9b36c;margin-left:8px}
+.ana .tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;max-width:1400px;margin:0 auto 16px}
+.ana .tile{background:#151517;border:1px solid #2c2c30;border-radius:6px;padding:12px 14px;display:grid;gap:4px}
+.ana .tile b{font:600 26px/1 "Barlow",sans-serif;color:#e2e2e6} .ana .tile span{color:#727278;font-size:12.5px}
+.ana .tile.good b{color:#68b394} .ana .tile.bad b{color:#c9925a}
+.ana .anabody{max-width:1400px;margin:0 auto;background:#151517;border:1px solid #2c2c30;border-radius:6px;padding:14px 16px;display:grid;gap:10px}
+.ana #dataBox{columns:2 520px;column-gap:28px} .ana #dataBox>*{break-inside:avoid}
+.ana #dataBox h3{font:600 11px/1 "Barlow",sans-serif;text-transform:uppercase;letter-spacing:.1em;color:#a8a8ae;margin:16px 0 8px}
+.ana #dataBox h3:first-child{margin-top:0}
+.ana .tally{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:6px} .ana .tally span{background:#1a1a1d;border:1px solid #2c2c30;border-radius:4px;padding:3px 8px;font-size:12.5px;color:#8a8a90} .ana .tally b{color:#e2e2e6;font-family:"JetBrains Mono",monospace}
+.ana table.dt{width:100%;border-collapse:collapse;font-size:12.5px;margin-bottom:6px} .ana .dt th{color:#727278;font-weight:500;text-align:left;border-bottom:1px solid #2c2c30;padding:5px 6px} .ana .dt td{border-bottom:1px solid #202023;padding:5px 6px;color:#b2b2b8} .ana .dt tr:hover td{background:#1a1a1d}
+.ana .up{color:#68b394} .ana .down{color:#c9925a}
+.ana .btn{background:#1e1e21;border:1px solid #2c2c30;color:#d4d4d8;font:500 13.5px "Barlow",sans-serif;border-radius:5px;padding:7px 12px}
 /* ---- Library window ---- */
 .lib{position:fixed;left:0;right:0;bottom:0;top:var(--sbh);z-index:30;background:#121214;overflow:auto;padding:18px max(18px,env(safe-area-inset-left,0px)) 24px;font:14px/1.45 "Barlow",system-ui,sans-serif;color:#b2b2b8}
 .lib .libhead{display:flex;gap:16px;align-items:flex-start;max-width:1400px;margin:0 auto 16px}
@@ -415,6 +429,13 @@ body.studio #studioBtn{background:#68b394;color:#0f1512;border-color:#68b394}
       <button class="btn" id="libRec">Record the overlay as a video<small>opens the Export tab on the player</small></button></div>
       <div class="libmsg" id="libOutMsg"></div></div>
   </div>
+</section>
+<section class="lib ana" id="ana" hidden aria-label="Analyse">
+  <div class="libhead"><div><div class="dk">Step 5 of 5 · Analyse</div><h2>What the data says <span class="anag" id="anaGid"></span></h2>
+    <div class="libsub">Everything pulled out of this game, added up. Numbers like troops, max and gold appear once Claude reads them off the pictures. Gauges will be built on these.</div></div>
+    <button class="libx" id="anaClose" aria-label="Close" title="Close (Esc)">×</button></div>
+  <div class="tiles" id="anaTiles"></div>
+  <div class="anabody" id="anaBody"></div>
 </section>
 <nav class="sbar" id="sbar" aria-label="Director's Cut stages">
   <div class="s1"><a class="brand" href="/#ai-functions" title="Back to throw.tools">THROW.TOOLS<small>Director's Cut</small></a></div>
@@ -2061,7 +2082,7 @@ function deltaCell(ch){ const td=el("td"); if(!ch||!Object.keys(ch).length){ td.
   for(const [k,l] of RF){ if(ch[k]==null) continue; const s=el("span",ch[k]>0?"up":ch[k]<0?"down":"",`${l} ${ch[k]>0?"+":""}${ch[k]}`); td.append(s,document.createTextNode(" ")); } return td; }
 function table(heads,rows){ const t=el("table","dt"), h=el("tr"); heads.forEach(x=>h.append(el("th",null,x))); t.append(h); rows.forEach(r=>t.append(r)); return t; }
 function renderData(d){
-  const box=$("#dataBox"); box.textContent=""; const L=k=>CAT[k]?.label||k;
+  const box=$("#dataBox"); box.textContent=""; const L=k=>CAT[k]?.label||k; anaTiles(d); $("#anaGid").textContent=st.gid||"";
   const sg=d.stages; if(sg?.stages?.length && sg.status!=="dismissed"){ box.append(el("h3",null,`Stages · ${sg.status==="approved"?"approved":"proposed by Claude"}`));
     box.append(table(["From","Stage","Game clock","Evidence"],sg.stages.map((s,i)=>{ const tr=el("tr"); const end=sg.stages[i+1]?.t; tr.append(el("td",null,`${fmt(s.t)}${end!=null?"–"+fmt(end):""}`),el("td",null,s.name),el("td",null,s.clock||""),el("td",null,s.exhibit||"")); tr.title=s.why||""; tr.style.cursor="pointer"; tr.onclick=()=>{ vid.currentTime=s.t; vid.pause(); draw(); }; return tr; }))); }
   box.append(el("h3",null,`Shots · ${d.shots.kept} kept, ${d.shots.recycled} in the bin`), chips(d.shots.byCategory,L), chips(d.shots.byPlacedBy));
@@ -2647,7 +2668,7 @@ const STAGES=[
   ["parse","Parse","pull the information out of the footage",[["plan","Plan",()=>{ setStudio(false); showTab("plan"); }],["studio","Studio",()=>setStudio(true)],["recipe","Recipe",()=>showTab("recipe")],["baseline","Baseline",()=>showTab("cap")],["chat","Chat",()=>showTab("chat")],["notes","Notes",()=>showTab("notes")]]],
   ["manage","Manage","see and sort what was captured",[["timeline","Timeline",()=>openTimeline()],["room","Evidence room",()=>openRoom()],["games","Game history",()=>openGames()]]],
   ["library","Library","where the data is kept",[["overview","Library",()=>openLibrary()],["export","Export",()=>{ setStudio(false); showTab("out"); }]]],
-  ["analyse","Analyse","what the data says",[["data","Data",()=>{ setStudio(false); showTab("data"); }]]],
+  ["analyse","Analyse","what the data says",[["data","This game",()=>openAnalyse()],["all","All games",()=>openAnalyse(true)]]],
 ];
 let curStage=null, curSub=null;
 function markStage(stage,sub){ curStage=stage; curSub=sub; const s1=$("#sbar .s1"), s2=$("#sbar .s2");
@@ -2655,7 +2676,20 @@ function markStage(stage,sub){ curStage=stage; curSub=sub; const s1=$("#sbar .s1
   const S=STAGES.find(s=>s[0]===stage); s2.textContent=""; if(!S) return;
   for(const [k,label] of S[3]){ const b=el("button","sub"+(k===sub?" on":""),label); b.type="button"; b.onclick=()=>goStage(stage,k); s2.append(b); }
   s2.append(el("span","what",`${S[1]}: ${S[2]}`)); }
-function closeOverlays(){ closeViewer(); if(!$("#tw").hidden) $("#twClose").click(); if(!$("#room").hidden) $("#roomClose").click(); if(!$("#lib").hidden) closeLibrary(); }
+function closeOverlays(){ closeViewer(); if(!$("#tw").hidden) $("#twClose").click(); if(!$("#room").hidden) $("#roomClose").click(); if(!$("#lib").hidden) closeLibrary(); if(!$("#ana").hidden) closeAnalyse(); }
+// ---------- Analyse: the Data tab's contents shown wide, with headline numbers on top ----------
+let anaMoved=[];
+async function openAnalyse(all){ if(!online){ showKey(true); return; } const pane=document.querySelector('.pane[data-pane="data"]');
+  if(!anaMoved.length){ anaMoved=[...pane.children]; $("#anaBody").append(...anaMoved); }
+  $("#ana").hidden=false; document.body.style.overflow="hidden"; $("#anaGid").textContent=all?"all games":(st.gid||""); markStage("analyse",all?"all":"data");
+  $("#anaTiles").textContent=""; if(all){ $("#dataAll").click(); } else await loadData(); }
+function closeAnalyse(){ const pane=document.querySelector('.pane[data-pane="data"]'); if(anaMoved.length){ pane.append(...anaMoved); anaMoved=[]; }
+  $("#ana").hidden=true; document.body.style.overflow=""; if(curStage==="analyse") markStage("import","video"); }
+function anaTiles(d){ const box=$("#anaTiles"); if(!box||$("#ana").hidden) return; box.textContent="";
+  const t=(n,l,c)=>{ const x=el("div","tile"+(c?" "+c:"")); x.append(el("b",null,String(n)),el("span",null,l)); box.append(x); };
+  t(d.shots.kept,"pictures kept"); t(d.shots.recycled,"in the bin"); t(d.moments.total,"moments"); t(d.moments.byCategory?.build||0,"builds"); t(d.readings.length,"readings (numbers read)"); t(d.verdicts.good,"good calls","good"); t(d.verdicts.costly,"costly calls","bad"); }
+$("#anaClose").onclick=closeAnalyse;
+addEventListener("keydown",e=>{ if(e.key==="Escape" && !$("#ana").hidden && $("#viewer").hidden) closeAnalyse(); });
 // ---------- Library: PC folder, the site copy and exports in one place ----------
 async function openLibrary(){ if(!online){ showKey(true); return; } $("#lib").hidden=false; document.body.style.overflow="hidden"; markStage("library","overview"); await libPc(); libSite(); }
 function closeLibrary(){ $("#lib").hidden=true; document.body.style.overflow=""; if(curStage==="library") markStage("import","video"); }
