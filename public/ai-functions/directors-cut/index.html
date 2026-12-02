@@ -99,6 +99,12 @@ button{cursor:pointer}
 .inspect td:first-child{color:var(--dim);white-space:nowrap}
 .inspect .lk{display:flex;flex-wrap:wrap;gap:6px}
 .chipst{font:700 10.5px/1 var(--f-mono);padding:3px 6px;border-radius:3px;text-transform:uppercase}
+.runrep{border:1px solid var(--line);border-left:3px solid var(--good);border-radius:5px;background:var(--panel2);padding:9px 11px;font-size:13.5px;display:grid;gap:5px}
+.runrep.partial{border-left-color:var(--p2)}
+.runrep h4{margin:0;font:700 14px/1.2 var(--f-head);text-transform:uppercase;letter-spacing:.04em}
+.runrep small{color:var(--dim);font:11.5px/1.3 var(--f-mono)}
+.runrep ul{margin:0;padding-left:18px;display:grid;gap:3px}
+.runrep .w{color:var(--p2)}
 .thumbwrap{position:relative}
 .thumbwrap .binbtn{position:absolute;top:3px;left:3px;width:24px;height:24px;border-radius:4px;border:1px solid var(--line);background:rgba(13,16,20,.85);font-size:13px;line-height:1;padding:0;opacity:0;transition:opacity .12s}
 .thumbwrap:hover .binbtn,.thumbwrap .binbtn:focus-visible{opacity:1}
@@ -245,6 +251,7 @@ body.dragging::after{content:"Drop the video to open it";position:fixed;inset:10
       <div class="row"><button class="btn primary" id="approve" disabled>Approve &amp; collect</button><button class="btn" id="stopCol" hidden>Stop</button></div>
       <div class="progress"><div id="colBar"></div></div>
       <div class="empty" id="colMsg"></div>
+      <div class="runrep" id="colReport" hidden></div>
     </div>
 
     <div class="pane" data-pane="cap" hidden>
@@ -264,6 +271,7 @@ body.dragging::after{content:"Drop the video to open it";position:fixed;inset:10
       </div>
       <div class="progress"><div id="capBar"></div></div>
       <div class="empty" id="capMsg">Load a video to start.</div>
+      <div class="runrep" id="capReport" hidden></div>
       <h3>HUD strip <span id="hudSrc"></span></h3>
       <div class="empty">Crops just the HUD every 1 s at full sharpness, for the troops / max / +/s maths. 30 seconds go in each strip image, with the time printed on every row.</div>
       <label class="row" style="gap:6px"><input type="checkbox" id="hudAuto"> Also run it after the protocol</label>
@@ -923,6 +931,18 @@ async function captureNow(){
 }
 $("#snap").onclick=captureNow;
 
+const isBinned=id=>(st.binned||[]).some(c=>c.id===id);
+// Run report: shown under the run's button, saved to the site (Claude reads it with get_run_reports), listed in the evidence room.
+function renderRunReport(r,box){
+  box.textContent=""; box.hidden=false; box.classList.toggle("partial",!r.complete||!!r.warnings?.length);
+  box.append(el("h4",null,(r.complete?"✓ ":"⚠ ")+r.verdict), el("small",null,`${r.run} · protocol ${r.settings}${r.video?.file?` · ${r.video.file}`:""}`));
+  const ul=el("ul"); for(const l of r.lines||[]) ul.append(el("li",null,l)); for(const w of r.warnings||[]) ul.append(el("li","w",w)); box.append(ul);
+}
+async function saveRunReport(r,boxSel){
+  renderRunReport(r,$(boxSel));
+  if(!online) return;
+  try{ await api(`items/${encodeURIComponent(st.gid)}/runs`,{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify(r)}); }catch(e){ toast("Couldn't save the run report: "+e.message); }
+}
 function buildPlan(onlyRules){
   const pts=new Map(); const add=(t,why)=>{ t=Math.round(Math.max(0,Math.min(st.dur-0.05,t))*10)/10; if(!pts.has(t)) pts.set(t,new Set()); pts.get(t).add(why); };
   const rules = onlyRules || st.reqs.flatMap(r=>r.rules||[]);
@@ -939,26 +959,46 @@ async function runProtocol(onlyRules){
   if(st.capturing) return;
   if(!online){ showKey(true); return; }
   st.capturing=true; st.stopCap=false; $("#runCap").disabled=true; $("#stopCap").hidden=false;
-  const plan=buildPlan(onlyRules); let prev=null, last=-99, saved=0, skipped=0; const run=(onlyRules?"request ":"protocol ")+new Date().toISOString().slice(0,16).replace("T"," ");
+  const plan=buildPlan(onlyRules); let prev=null, last=-99, saved=0, skipped=0, reached=0, err=null; const run=(onlyRules?"request ":"protocol ")+new Date().toISOString().slice(0,16).replace("T"," ");
+  const C={sweep:{new:0,had:0,bin:0},change:{new:0,had:0,bin:0},request:{new:0,had:0,bin:0}}; let scans=0, bigDiff=0, tooSoon=0;
   try{
     for(let k=0;k<plan.length;k++){
       if(st.stopCap) break;
-      const {t,why}=plan[k];
+      const {t,why}=plan[k]; reached=t;
       await seek(probe,t);
       const g=grayThumb(probe), df=diffOf(prev,g); prev=g;
       const reasons=why.filter(w=>w!=="scan");
-      if(why.includes("scan") && df>=PROTO.diff && t-last>=PROTO.gap) reasons.push("change");
+      if(why.includes("scan")){ scans++; if(df>=PROTO.diff){ bigDiff++; if(t-last>=PROTO.gap) reasons.push("change"); else tooSoon++; } }
       if(reasons.length){
         const cat=reasons.includes("request")?"request":reasons.includes("change")?"change":"sweep";
+        const binned=isBinned(capId(t));
         const ok=await storeCapture(t,reasons,{run, diff:+df.toFixed(1), category:cat, by:cat==="request"?"you":"auto", priority:cat==="sweep"?4:3});
-        if(ok){ saved++; last=t; } else skipped++;
+        const tally=k2=>{ for(const r of reasons) if(C[r]) C[r][k2]++; };   // a shot taken for two reasons counts under both
+        if(ok){ saved++; last=t; tally("new"); } else { skipped++; tally(binned?"bin":"had"); }
       }
       $("#capBar").style.width=((k+1)/plan.length*100)+"%";
       $("#capMsg").textContent=`Scanning ${fmt(t)} of ${fmt(st.dur)} · ${saved} new · ${skipped} already had`;
       if(k%5===0){ renderThumbs(); draw(); }
     }
     $("#capMsg").textContent=`${st.stopCap?"Stopped":"Done"}. This run added ${saved} new screenshots; ${skipped} were already saved. Folder ${st.gid}, protocol ${protoTag()}. ${doneSummary()}`;
-  }catch(e){ $("#capMsg").textContent="Stopped by an error: "+(e.message||e.code)+". Run again to continue; it skips what's done."; }
+  }catch(e){ err=e.message||e.code; $("#capMsg").textContent="Stopped by an error: "+err+". Run again to continue; it skips what's done."; }
+  { // run report: what it tried to capture, and expected vs got
+    const tot=o=>o.new+o.had+o.bin, expSweep=onlyRules?0:Math.floor((st.dur-0.05)/PROTO.sweep)+1+((st.dur-0.05)%PROTO.sweep>0.05?1:0);
+    const full=!st.stopCap&&!err, lines=[], warn=[];
+    if(!onlyRules){
+      lines.push(`Sweep: one shot every ${PROTO.sweep} s plus the last frame. Expected about ${expSweep} for this ${fmt(st.dur)} video${full?"":" (whole video)"}; got ${tot(C.sweep)} (${C.sweep.new} new, ${C.sweep.had} already saved${C.sweep.bin?`, ${C.sweep.bin} you had recycled, left in the bin`:""}).`);
+      lines.push(`Screen change: checked ${scans} times (every ${PROTO.step} s). The screen changed by ${PROTO.diff}+ at ${bigDiff} of them; ${tot(C.change)} became shots (${C.change.new} new)${tooSoon?`, ${tooSoon} skipped for being under ${PROTO.gap} s after the last shot`:""}.`);
+      if(!bigDiff) warn.push(`No screen changes reached the threshold ${PROTO.diff}. If the game clearly changed, lower the threshold on this tab and run again.`);
+      else if(bigDiff>scans*0.6) warn.push(`Most checks counted as a change, so the threshold ${PROTO.diff} may be too low for this video.`);
+    }
+    const reqRules=onlyRules||st.reqs.flatMap(r=>r.rules||[]);
+    if(reqRules.length) lines.push(`Requested windows: ${reqRules.length}, giving ${tot(C.request)} shots (${C.request.new} new).`);
+    else if(!onlyRules) lines.push("Requested windows: none (ask Claude in Chat to add some).");
+    if(!full) warn.push(err?`Stopped by an error at ${fmt(reached)}: ${err}. Run again to finish; it skips what's done.`:`Stopped at ${fmt(reached)} of ${fmt(st.dur)}, so the rest of the video wasn't scanned.`);
+    const verdict=full&&(onlyRules||tot(C.sweep)>=expSweep-1)?"Covered the whole video as set.":full?"Finished, but fewer sweep shots than expected.":"Only part of the video was covered.";
+    saveRunReport({kind:onlyRules?"requests":"protocol", run, settings:protoTag(), video:{file:st.file||"", length:+st.dur.toFixed(1)}, covered:[0,+reached.toFixed(1)],
+      complete:full, verdict, counts:{sweep:C.sweep, change:C.change, request:C.request, saved, skipped}, lines, warnings:warn}, "#capReport");
+  }
   const stopped=st.stopCap;
   st.capturing=false; $("#runCap").disabled=false; $("#stopCap").hidden=true; renderThumbs(); draw();
   if(!onlyRules && !stopped && $("#hudAuto").checked) runHud();
@@ -1162,11 +1202,11 @@ $("#approve").onclick=async()=>{
   const ms=(st.plan?.moments||[]); if(!ms.length){ toast("No moments to collect yet."); return; }
   st.collecting=true; st.stopCol=false; $("#approve").disabled=true; $("#stopCol").hidden=false;
   st.plan.status="approved"; savePlanDoc();
-  let saved=0, crops=0; const run="collect "+new Date().toISOString().slice(0,16).replace("T"," ");
+  let saved=0, crops=0, had=0, binSkip=0, doneMs=0, err=null, reached=0; const run="collect "+new Date().toISOString().slice(0,16).replace("T"," ");
+  const byCat={}; const ba=buildAfter();
   try{
-    const ba=buildAfter();
     for(let k=0;k<ms.length;k++){
-      if(st.stopCol) break; const m=ms[k];
+      if(st.stopCol) break; const m=ms[k]; reached=m.t; doneMs++;
       // a Build gets three shots: before (t-2), at (t), after-check (t+N), linked by momentId and phase
       const shots=m.category==="build"
         ? [["before",Math.max(0,m.t-2),"-b"],["at",m.t,""],["after",Math.min(st.dur-0.05,m.t+ba),"-a"]]
@@ -1175,14 +1215,27 @@ $("#approve").onclick=async()=>{
         if(st.stopCol) break;
         await seek(probe,t);
         const cid=("m-"+m.id).slice(0,62)+suf;
+        const binned=isBinned(cid);
         const ok=await storeCapture(t,phase?[m.category,phase]:[m.category],{run,id:cid,category:m.category,by:m.by||"claude",priority:m.priority||3,momentId:m.id,...(phase?{phase}:{})});
-        if(ok){ saved++; crops+=await postCrops(cid); }
+        const bc=byCat[m.category]??={moments:new Set(),shots:0,new:0};
+        bc.moments.add(m.id); bc.shots++;
+        if(ok){ saved++; bc.new++; crops+=await postCrops(cid); } else if(binned) binSkip++; else had++;
       }
       $("#colBar").style.width=((k+1)/ms.length*100)+"%"; $("#colMsg").textContent=`${k+1}/${ms.length} moments · ${saved} new screenshots · ${crops} close-ups`;
     }
     if(!st.stopCol){ st.plan.status="collected"; savePlanDoc(); }
     $("#colMsg").textContent=`${st.stopCol?"Stopped":"Done"}. ${saved} new screenshots, ${crops} close-ups${st.profile?.regions?.length?"":" (no game profile yet, so no close-ups)"}. Tell Claude it's ready to read.`;
-  }catch(e){ $("#colMsg").textContent="Stopped by an error: "+(e.message||e.code)+". Press again to continue."; }
+  }catch(e){ err=e.message||e.code; $("#colMsg").textContent="Stopped by an error: "+err+". Press again to continue."; }
+  { const builds=ms.filter(m=>m.category==="build").length, expShots=ms.length+builds*2, full=!st.stopCol&&!err, lines=[], warn=[];
+    const byWho={you:ms.filter(m=>m.by==="you").length, claude:ms.filter(m=>m.by!=="you").length};
+    lines.push(`Moments in the plan: ${ms.length} (${byWho.claude} placed by Claude, ${byWho.you} by you). Expected ${expShots} shots: one per moment${builds?`, plus a before (−2 s) and an after-check (+${ba} s) for each of the ${builds} build${builds>1?"s":""}`:""}.`);
+    for(const [cat,v] of Object.entries(byCat)) lines.push(`${CAT[cat]?.label||cat}: ${v.moments.size} moment${v.moments.size>1?"s":""}, ${v.shots} shot${v.shots>1?"s":""} (${v.new} new).`);
+    lines.push(`Got ${saved} new + ${had} already saved${binSkip?` + ${binSkip} left in the bin`:""} = ${saved+had+binSkip} of ${expShots}. Close-ups: ${crops}${st.profile?.regions?.length?` from ${st.profile.regions.length} profile region${st.profile.regions.length>1?"s":""}`:" (no game profile yet, so none)"}.`);
+    if(!full) warn.push(err?`Stopped by an error at ${fmt(reached)}: ${err}. Press Approve & collect again to finish.`:`Stopped after ${doneMs} of ${ms.length} moments.`);
+    if(binSkip) warn.push(`${binSkip} shot${binSkip>1?"s were":" was"} skipped because you recycled ${binSkip>1?"them":"it"}. Restore from the bin to include ${binSkip>1?"them":"it"}.`);
+    const verdict=full&&saved+had+binSkip>=expShots?"Every planned moment was captured.":full?"Finished, but some planned shots are missing.":"Only part of the plan was collected.";
+    saveRunReport({kind:"collect", run, settings:protoTag(), buildAfter:ba, video:{file:st.file||"", length:+st.dur.toFixed(1)}, complete:full, verdict,
+      counts:{moments:ms.length, expectedShots:expShots, saved, alreadySaved:had, inBin:binSkip, crops}, lines, warnings:warn}, "#colReport"); }
   st.collecting=false; $("#approve").disabled=false; $("#stopCol").hidden=true; renderPlan(); renderThumbs(); draw();
 };
 $("#stopCol").onclick=()=>st.stopCol=true;
@@ -1469,7 +1522,10 @@ $("#roomTl").addEventListener("click",e=>{ const r=$("#roomTl").getBoundingClien
 let roomImgUrl=null;
 function inspect(p){
   const box=$("#roomInspect"), it=p&&room.tree?.items[p]; nameBar(it);
-  if(!it){ box.replaceChildren(el("div","empty","Click any file in the tree or any mark on the timeline to see the picture, its custody record and what it links to.")); return; }
+  if(!it){ box.replaceChildren(el("div","empty","Click any file in the tree or any mark on the timeline to see the picture, its custody record and what it links to."), el("h3",null,"Run reports"));
+    api(`items/${encodeURIComponent(st.gid)}/runs`).then(({items})=>{ if(room.sel) return; if(!items.length){ box.append(el("div","empty","No runs reported yet.")); return; }
+      for(const r of items.slice().reverse().slice(0,8)){ const d=el("div","runrep"); renderRunReport(r,d); box.append(d); } }).catch(()=>{});
+    return; }
   box.textContent="";
   const head=el("div","row"); const chip=el("span","chipst",it.status); chip.style.background=it.status==="active"?"#1f4d2c":it.status==="recycled"?"#4d3a12":"#3a3f47"; head.append(chip, el("b",null,it.exhibit), el("span","empty",it.path)); box.append(head);
   if(it.file && it.status!=="superseded"){ const img=new Image(); img.alt=it.file; box.append(img);

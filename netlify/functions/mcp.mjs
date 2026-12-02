@@ -188,6 +188,13 @@ function buildServer() {
       return text(format === "json" ? { note: head || undefined, count: recs.length, items: recs.map(({ key, records, ...r }) => r) } : head + toCSV(recs));
     });
 
+  server.tool("get_run_reports",
+    "Director's Cut: the run reports for a game, newest first. After every baseline protocol run and every Approve & collect, the page writes a plain-language summary " +
+    "of what it tried to capture: settings used, expected vs got (e.g. sweeps for the video length, planned moments and build before/after shots), what was skipped " +
+    "(already saved, in the bin), how far it got, warnings, and a one-line verdict. Use it to check the capture did what Terrell expected before analysing. Read-only.",
+    { game, limit: z.number().int().min(1).max(50).optional() },
+    async ({ game, limit }) => text({ game, reports: (await listItems(game, "runs")).reverse().slice(0, limit || 10) }));
+
   server.tool("get_exhibits",
     "Director's Cut records: view up to 6 filed items by their forensic file names from get_evidence_log (any kind: full frames, crops, skim sheets, HUD strips). " +
     "Each comes with its custody line; the image's SHA-256 is checked against the record. Read-only.",

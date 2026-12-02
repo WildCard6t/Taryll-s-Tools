@@ -30,7 +30,7 @@ export const store = () => (env("TT_MEMORY") ? memStore : getStore({ name: "thro
 
 export const GAME_RE = /^[A-Za-z0-9_-]{1,40}$/;
 export const ID_RE = /^[A-Za-z0-9_-]{1,64}$/;
-export const KINDS = ["notes", "requests"];
+export const KINDS = ["notes", "requests", "runs"];   // runs = run reports (what each capture run tried to get, expected vs got)
 
 export function keyOk(given) {
   const expected = env("TOOLS_KEY");
