@@ -136,6 +136,39 @@ body.studio #studioBtn{background:var(--you);color:#1a1205;border-color:var(--yo
 .win{display:flex;gap:6px;flex-wrap:wrap;align-items:center;padding:6px;border:1px solid var(--line);border-radius:5px;background:var(--panel2);font-size:13px}
 .win input{width:62px;font-size:12.5px;padding:3px 5px}
 .win input.why{flex:1 1 120px;width:auto}
+/* Timeline window: picture strip on a time ruler, runs row, category tracks; deep zoom down to the original file */
+.tw{position:fixed;inset:0;z-index:30;background:var(--bg);display:flex;flex-direction:column;gap:8px;padding:12px max(16px,env(safe-area-inset-left,0px));overflow:hidden}
+.twtop{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center}
+.twtop h2{font:700 24px/1 var(--f-head);text-transform:uppercase;margin:0;letter-spacing:.02em}
+.twtop h2 span{color:var(--you)}
+.twlegend{display:flex;flex-wrap:wrap;gap:4px 12px;font-size:12px;color:var(--dim)}
+.twlegend i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:4px;vertical-align:-1px}
+.twscroll{flex:1;overflow:auto;background:var(--panel);border:1px solid var(--line);border-radius:8px;position:relative;overscroll-behavior:contain}
+.twinner{position:relative;height:100%;min-height:420px}
+.twhelp{font-size:12px}
+.tw .ruler{position:absolute;left:0;top:0;height:22px;border-bottom:1px solid var(--line)}
+.tw .tick{position:absolute;top:0;height:22px;border-left:1px solid var(--line);font:500 10.5px/22px var(--f-mono);color:var(--dim);padding-left:3px;white-space:nowrap}
+.tw .lab{position:sticky;left:0;z-index:3;font:600 11px/1 var(--f-head);text-transform:uppercase;letter-spacing:.05em;color:var(--dim);background:linear-gradient(90deg,var(--panel) 70%,transparent);padding:3px 14px 3px 6px;display:inline-block}
+.tw .trk{position:absolute;left:0}
+.tw .run{position:absolute;height:16px;border-radius:3px;font:600 10px/16px var(--f-mono);color:#0d1014;padding:0 4px;overflow:hidden;white-space:nowrap;opacity:.85}
+.tw .gap{position:absolute;background:repeating-linear-gradient(135deg,rgba(255,72,72,.28) 0 5px,transparent 5px 10px);border-left:1px solid rgba(255,72,72,.6);border-right:1px solid rgba(255,72,72,.6)}
+.tw .stitch{position:absolute;width:0;border-left:2px dashed #c9b8ff;z-index:2}
+.tw .shot{position:absolute;padding:0;border:2px solid transparent;border-radius:4px;background:#000;overflow:hidden;cursor:zoom-in}
+.tw .shot img{width:100%;height:100%;object-fit:cover;display:block}
+.tw .shot span{position:absolute;left:0;right:0;bottom:0;font:600 10px/1.2 var(--f-mono);background:rgba(0,0,0,.72);color:#fff;padding:2px 4px;text-align:left;white-space:nowrap;overflow:hidden}
+.tw .shot:hover{z-index:4;border-color:#fff}
+.tw .dot{position:absolute;width:6px;height:12px;border-radius:2px;transform:translateX(-3px)}
+.viewer{position:fixed;inset:0;z-index:40;background:#000;display:grid;grid-template-columns:minmax(0,1fr) 340px}
+@media (max-width:900px){.viewer{grid-template-columns:1fr}.vside{display:none}}
+.vimg{overflow:auto;display:grid;place-items:center;cursor:zoom-in}
+.vimg img{max-width:100%;max-height:100vh;display:block}
+.vimg.actual{place-items:start;cursor:zoom-out} .vimg.actual img{max-width:none;max-height:none}
+.vside{background:var(--panel);border-left:1px solid var(--line);padding:14px;overflow:auto;display:grid;gap:10px;align-content:start}
+.vnav{position:fixed;top:50%;transform:translateY(-50%);font-size:26px;padding:6px 12px;opacity:.75;z-index:41}
+#vPrev{left:10px} #vNext{right:350px}
+.vside .lk{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.vside{min-width:0;overflow-x:hidden} .vside .dt{table-layout:fixed} .vside .dt td{overflow-wrap:anywhere} .vside .dt td:first-child{width:92px;color:var(--dim)}
+@media (max-width:900px){#vNext{right:10px}}
 .thumbwrap{position:relative}.thumbwrap .binbtn{position:absolute;top:3px;left:3px;width:24px;height:24px;border-radius:4px;border:1px solid var(--line);background:rgba(13,16,20,.85);font-size:13px;line-height:1;padding:0;opacity:0;transition:opacity .12s}
 .thumbwrap:hover .binbtn,.thumbwrap .binbtn:focus-visible{opacity:1}
 @media (hover:none){.thumbwrap .binbtn{opacity:.9}}
@@ -198,6 +231,7 @@ body.dragging::after{content:"Drop the video to open it";position:fixed;inset:10
   <select id="gamePick" aria-label="Saved games" hidden><option value="">Saved games…</option></select>
   <button class="btn" id="topGames" title="Every game: open one, see where it stopped, or add a new one">Game history</button>
   <button class="btn cyan" id="topRoom" title="Every screenshot, filed: timeline, folders, custody">Evidence room</button>
+  <button class="btn cyan" id="topTimeline" title="Every picture on a zoomable timeline, down to the original file">Timeline</button>
   <button class="btn" id="studioBtn" title="Editor-style layout: games, big multi-track timeline, recipe">Studio</button>
   <button class="chip" id="pcChip" title="Where your evidence is kept on this PC">PC folder: off</button>
   <span class="chip">protocol <b id="protoChip">v2</b></span>
@@ -394,6 +428,31 @@ body.dragging::after{content:"Drop the video to open it";position:fixed;inset:10
       <button class="btn" id="copyAnn">Copy annotation JSON</button>
     </div>
   </aside>
+</div>
+
+<div class="tw" id="tw" hidden role="dialog" aria-modal="true" aria-label="Timeline">
+  <div class="twtop">
+    <h2>Timeline <span id="twGid"></span></h2>
+    <span class="empty" id="twInfo"></span>
+    <span class="roomacts">
+      <button class="btn" id="twFit" title="Whole game on screen">Fit</button>
+      <button class="btn" id="twOut" aria-label="Zoom out">−</button>
+      <input type="range" id="twZoom" min="0" max="1000" value="0" aria-label="Zoom" style="width:180px">
+      <button class="btn" id="twIn" aria-label="Zoom in">+</button>
+      <button class="btn primary" id="twClose">Close</button>
+    </span>
+  </div>
+  <div class="twlegend" id="twLegend"></div>
+  <div class="twscroll" id="twScroll" tabindex="0" aria-label="Timeline: scroll sideways, Ctrl + wheel or pinch to zoom, click a picture to open it full screen">
+    <div class="twinner" id="twInner"></div>
+  </div>
+  <div class="empty twhelp">Scroll sideways to move · Ctrl + wheel (or the slider) to zoom · pictures get sharper as you zoom and switch to the original file up close · click a picture to open it full screen.</div>
+</div>
+<div class="viewer" id="viewer" hidden role="dialog" aria-modal="true" aria-label="Screenshot viewer">
+  <div class="vimg" id="vImgBox"><img id="vImg" alt=""></div>
+  <aside class="vside" id="vSide"></aside>
+  <button class="btn vnav" id="vPrev" aria-label="Previous shot">‹</button>
+  <button class="btn vnav" id="vNext" aria-label="Next shot">›</button>
 </div>
 
 <div class="room" id="room" hidden role="dialog" aria-modal="true" aria-label="Evidence room">
@@ -1922,6 +1981,115 @@ $("#rcpCheck").onclick=()=>loadProposal(false);
 // mirror the baseline run's progress and message in the Recipe tab
 new MutationObserver(()=>{ $("#rcpMsg").textContent=$("#capMsg").textContent; $("#rcpBar").style.width=$("#capBar").style.width; }).observe($("#capMsg"),{childList:true,characterData:true,subtree:true});
 new MutationObserver(()=>{ $("#rcpBar").style.width=$("#capBar").style.width; }).observe($("#capBar"),{attributes:true});
+
+// ---------- Timeline window: picture strip on a time ruler with deep zoom down to the original file ----------
+const TW={pps:1, fit:1, max:50, caps:[], tree:null, urls:new Map(), io:null, dt:10};
+const twEl=s=>document.querySelector(s);
+const RUN_COL=r=>/resumed/.test(r)?"#c9b8ff":/^collect/.test(r)?"#ffba30":/^request/.test(r)?"#f5f7fa":/^protocol/.test(r)?"#40d6ff":"#8b97a4";
+async function openTimeline(){
+  if(!online){ showKey(true); return; }
+  if(!st.gid){ openGames(); toast("Pick a game, then open the Timeline."); return; }
+  $("#tw").hidden=false; document.body.style.overflow="hidden"; $("#twGid").textContent=st.gid;
+  TW.caps=st.caps.filter(c=>!c.recycled).slice().sort((a,b)=>a.t-b.t);
+  try{ await st.upgradeP; TW.tree=(await api(`evidence/${encodeURIComponent(st.gid)}/tree`)).tree; }catch{ TW.tree=null; }
+  const ts=TW.caps.map(c=>c.t), gaps=ts.slice(1).map((t,i)=>t-ts[i]).filter(x=>x>0).sort((a,b)=>a-b); TW.dt=gaps[Math.floor(gaps.length/2)]||5;
+  const dur=Math.max(st.dur||0, ...ts, 1), vw=$("#twScroll").clientWidth-20;
+  TW.dur=dur; TW.fit=vw/dur; TW.max=Math.max(TW.fit*2,(vw*0.95)/TW.dt); TW.pps=TW.fit; $("#twZoom").value=0;
+  $("#twInfo").textContent=`${TW.caps.length} pictures · ${fmt(dur)} · typical spacing ${TW.dt.toFixed(1)} s`;
+  renderTwLegend(); renderTw();
+}
+function renderTwLegend(){ const lg=$("#twLegend"); lg.textContent="";
+  const add=(c,l,style)=>{ const s=el("span"); const i=el("i"); i.style.background=c; if(style) i.style.cssText+=style; s.append(i,l); lg.append(s); };
+  for(const k of ["sweep","change","decision","outcome","threat","opportunity","check","build","capture","sea","request","manual","stitch"]) add(CAT[k].c,CAT[k].label);
+  add("repeating-linear-gradient(135deg,rgba(255,72,72,.6) 0 3px,transparent 3px 6px)","gap (no picture)");
+  add("#40d6ff","protocol run"); add("#c9b8ff","resumed run"); add("#ffba30","collect run"); }
+const zoomToPps=v=>TW.fit*Math.pow(TW.max/TW.fit, v/1000), ppsToZoom=p=>Math.round(1000*Math.log(p/TW.fit)/Math.log(TW.max/TW.fit||2));
+function setTwZoom(pps, anchorX){
+  const sc=$("#twScroll"), ax=anchorX??sc.clientWidth/2, tAt=(sc.scrollLeft+ax-10)/TW.pps;
+  TW.pps=Math.min(TW.max,Math.max(TW.fit,pps)); $("#twZoom").value=ppsToZoom(TW.pps); renderTw(); sc.scrollLeft=Math.max(0,tAt*TW.pps+10-ax);
+}
+function renderTw(){
+  const sc=$("#twScroll"), inner=$("#twInner"), H=sc.clientHeight, vw=sc.clientWidth, X=t=>10+t*TW.pps, W=Math.ceil(X(TW.dur)+20);
+  inner.textContent=""; inner.style.width=W+"px"; TW.io?.disconnect();
+  for(const u of TW.urls.values()) URL.revokeObjectURL(u); TW.urls.clear();
+  const trackRows=TRACKS.slice(1,8), trH=15, tracksTop=H-trackRows.length*trH-22, picTop=54, PH=Math.max(90,tracksTop-picTop-8);
+  // ruler
+  const ruler=el("div","ruler"); ruler.style.width=W+"px"; inner.append(ruler);
+  const steps=[1,2,5,10,15,30,60,120,300]; const step=steps.find(s=>s*TW.pps>=70)||600;
+  for(let k=0;k<=TW.dur;k+=step){ const tk=el("div","tick",fmt(k).replace(/\.0$/,"")); tk.style.left=X(k)+"px"; ruler.append(tk); }
+  // runs row
+  const runs={}; for(const c of TW.caps){ const r=c.run||"(no run)"; (runs[r]??=[]).push(c.t); }
+  const rr=el("div","trk"); rr.style.top="26px"; rr.style.width=W+"px"; rr.style.height="20px"; rr.append(el("span","lab","Runs"));
+  Object.entries(runs).sort((a,b)=>Math.min(...a[1])-Math.min(...b[1])).forEach(([r,tt],i)=>{ const a=Math.min(...tt), b=Math.max(...tt);
+    const d=el("div","run",r.replace(/^(\w+)( \(resumed\))? \d{4}-\d\d-\d\d /,"$1$2 ")); d.title=`${r}: ${tt.length} pictures, ${fmt(a)}–${fmt(b)}`; d.style.left=X(a)+"px"; d.style.width=Math.max(6,(b-a)*TW.pps)+"px";
+    d.style.background=RUN_COL(r); d.style.top=(i%2)*0+"px"; rr.append(d); }); inner.append(rr);
+  // gaps (stretches with no picture longer than 2x the usual spacing, at least 10 s)
+  const gl=Math.max(10,TW.dt*2), ts=[0,...TW.caps.map(c=>c.t),TW.dur];
+  for(let i=1;i<ts.length;i++) if(ts[i]-ts[i-1]>gl){ const g=el("div","gap"); g.title=`No picture for ${(ts[i]-ts[i-1]).toFixed(0)} s (${fmt(ts[i-1])}–${fmt(ts[i])})`;
+    g.style.left=X(ts[i-1])+"px"; g.style.width=(ts[i]-ts[i-1])*TW.pps+"px"; g.style.top=picTop+"px"; g.style.height=(tracksTop-picTop)+"px"; inner.append(g); }
+  // picture strip: width follows the zoom, lanes stop pictures hiding each other
+  const w=Math.min(vw*0.95,Math.max(56,TW.pps*TW.dt*0.95)), h=Math.min(PH,w*9/16), lanes=Math.max(1,Math.floor((PH+4)/(h+4))), laneEnd=new Array(lanes).fill(-1e9);
+  const pl=el("span","lab","Pictures"); pl.style.position="absolute"; pl.style.top=(picTop-18)+"px"; inner.append(pl);
+  TW.io=new IntersectionObserver(ents=>{ for(const e of ents) twLoad(e.target,e.isIntersecting); },{root:sc,rootMargin:"300px"});
+  TW.caps.forEach((c,i)=>{ const x=X(c.t)-w/2; let L=laneEnd.findIndex(e=>e<=x); if(L<0) L=laneEnd.indexOf(Math.min(...laneEnd)); laneEnd[L]=x+w+2;
+    const b=el("button","shot"); b.style.left=Math.max(10,x)+"px"; b.style.top=(picTop+L*(h+4))+"px"; b.style.width=w+"px"; b.style.height=h+"px";
+    b.style.borderColor=CAT[catOf(c)]?.c||"transparent"; b.dataset.id=c.id; b.dataset.w=w; b.title=`${c.file||c.id}\n${c.clock} · ${(c.reasons||[]).join(", ")}`;
+    b.append(el("img"), el("span",null,`${c.seq?"#"+String(c.seq).padStart(4,"0")+" ":""}${c.clock}`)); b.onclick=()=>openViewer(i);
+    inner.append(b); TW.io.observe(b); });
+  // stitch lines across everything
+  for(const c of TW.caps.filter(c=>catOf(c)==="stitch"&&c.phase==="after")){ const s=el("div","stitch"); s.title="Run resumed here (stitch)"; s.style.left=X(c.t)+"px"; s.style.top="24px"; s.style.height=(H-30)+"px"; inner.append(s); }
+  // category tracks
+  trackRows.forEach(([lab,cats],i)=>{ const y=tracksTop+i*trH; const r=el("div","trk"); r.style.top=y+"px"; r.style.width=W+"px"; r.style.height=trH+"px"; r.style.borderTop="1px solid var(--line)"; r.append(el("span","lab",lab));
+    for(const c of TW.caps) if(cats.includes(catOf(c))){ const d=el("div","dot"); d.style.left=X(c.t)+"px"; d.style.top="1px"; d.style.background=CAT[catOf(c)].c; d.title=`${c.clock} ${catOf(c)}`; r.append(d); }
+    inner.append(r); });
+}
+// level of detail: small copy when the picture is small, the original file once it is big on screen; PC folder first (free), else the site
+async function twSrc(c,wantFull){
+  if(wantFull && c.file){ try{ const h=await pcRoot(); if(h && (await h.queryPermission({mode:"readwrite"}))==="granted"){
+      const f=await (await (await (await h.getDirectoryHandle(st.gid)).getDirectoryHandle("1_frames")).getFileHandle(c.file)).getFile(); return URL.createObjectURL(f); } }catch{} }
+  const r=await api(`image/${encodeURIComponent(st.gid)}/${c.id}/${wantFull?"full":"med"}`); return URL.createObjectURL(await r.blob());
+}
+async function twLoad(b,show){
+  const id=b.dataset.id, img=b.querySelector("img");
+  if(!show){ const u=TW.urls.get(id); if(u){ URL.revokeObjectURL(u); TW.urls.delete(id); img.removeAttribute("src"); } return; }
+  if(TW.urls.has(id)) return; const c=TW.caps.find(x=>x.id===id); if(!c) return;
+  const wantFull=(+b.dataset.w)*(devicePixelRatio||1)>1280;
+  try{ const u=await twSrc(c,wantFull); if(!b.isConnected){ URL.revokeObjectURL(u); return; } TW.urls.set(id,u); img.src=u; }catch{}
+}
+$("#topTimeline").onclick=()=>openTimeline();
+$("#twClose").onclick=()=>{ $("#tw").hidden=true; document.body.style.overflow=""; TW.io?.disconnect(); for(const u of TW.urls.values()) URL.revokeObjectURL(u); TW.urls.clear(); $("#twInner").textContent=""; };
+$("#twFit").onclick=()=>setTwZoom(TW.fit,0);
+$("#twIn").onclick=()=>setTwZoom(TW.pps*1.6); $("#twOut").onclick=()=>setTwZoom(TW.pps/1.6);
+$("#twZoom").oninput=e=>setTwZoom(zoomToPps(+e.target.value));
+$("#twScroll").addEventListener("wheel",e=>{ if(e.ctrlKey||e.metaKey){ e.preventDefault(); const r=$("#twScroll").getBoundingClientRect(); setTwZoom(TW.pps*(e.deltaY<0?1.25:0.8), e.clientX-r.left); }
+  else if(Math.abs(e.deltaY)>Math.abs(e.deltaX)){ e.preventDefault(); $("#twScroll").scrollLeft+=e.deltaY; } },{passive:false});
+addEventListener("resize",()=>{ if(!$("#tw").hidden) renderTw(); });
+
+// ---------- full-screen viewer: the original picture, its custody record and links ----------
+let vIdx=-1, vUrl=null;
+async function openViewer(i){
+  vIdx=i; const c=TW.caps[i]; if(!c) return; $("#viewer").hidden=false; $("#vImgBox").classList.remove("actual");
+  const img=$("#vImg"); img.removeAttribute("src"); img.alt=c.file||c.id;
+  twSrc(c,true).then(u=>{ if(vIdx!==i){ URL.revokeObjectURL(u); return; } if(vUrl) URL.revokeObjectURL(vUrl); vUrl=u; img.src=u; }).catch(()=>{});
+  const side=$("#vSide"); side.textContent="";
+  const it=TW.tree&&Object.values(TW.tree.items).find(x=>x.ref===c.id&&x.kind==="capture");
+  side.append(el("h3",null,`${c.exhibit||c.id}`), el("div",null,c.file||""), el("div","empty",`${i+1} of ${TW.caps.length} · ← → to step · click the picture for 100% · Esc to close`));
+  const tb=el("table","dt"); const rows=[["video time",`${c.clock} (t=${c.t}s)`],["why",(c.reasons||[]).join(", ")],["placed by",({you:"Terrell",claude:"Claude"})[c.by]||"auto"],["run",c.run||""],["protocol",c.protocol||""],
+    ["captured",it?.dtg||c.capturedAt||""],["size",`${c.w}×${c.h} px`],["SHA-256",it?.sha256||c.sha256||""],["status",it?.status||"active"],["note",it?.note||""]];
+  for(const [k,v] of rows){ if(!v) continue; const tr=el("tr"); tr.append(el("td",null,k),el("td",null,String(v))); tb.append(tr); } side.append(tb);
+  if(it&&TW.tree){ const lk=TW.tree.links.filter(l=>l.from===it.path||l.to===it.path); if(lk.length){ const box=el("div","lk"); box.append(el("span","empty","Links:"));
+    for(const l of lk){ const o=TW.tree.items[l.from===it.path?l.to:l.from], j=TW.caps.findIndex(x=>x.id===o.ref);
+      const b=el("button","btn",`${l.type.replace(/-/g," ")} · ${o.exhibit}${o.region&&o.region!=="full"?" "+o.region:""}`); b.style.padding="2px 8px"; b.style.borderColor=LINK_COL[l.type]||"";
+      b.disabled=j<0; b.onclick=()=>openViewer(j); box.append(b); } side.append(box); } }
+  const go=el("button","btn","Show in the video"); go.onclick=()=>{ closeViewer(); $("#twClose").click(); vid.currentTime=c.t; vid.pause(); draw(); }; side.append(go);
+}
+function closeViewer(){ $("#viewer").hidden=true; if(vUrl){ URL.revokeObjectURL(vUrl); vUrl=null; } }
+$("#vImgBox").onclick=()=>$("#vImgBox").classList.toggle("actual");
+$("#vPrev").onclick=()=>openViewer(Math.max(0,vIdx-1)); $("#vNext").onclick=()=>openViewer(Math.min(TW.caps.length-1,vIdx+1));
+addEventListener("keydown",e=>{
+  if(!$("#viewer").hidden){ if(e.key==="Escape") closeViewer(); else if(e.key==="ArrowLeft") $("#vPrev").click(); else if(e.key==="ArrowRight") $("#vNext").click(); else return; e.preventDefault(); e.stopImmediatePropagation(); return; }
+  if(!$("#tw").hidden && e.key==="Escape"){ $("#twClose").click(); e.stopImmediatePropagation(); }
+},true);
 
 // ---------- notes ----------
 function startPlacing(){ if(!st.dur) return; vid.pause(); st.placing=true; screen.classList.add("placing"); toast("Click the spot on the video for your note."); }
