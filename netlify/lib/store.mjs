@@ -166,3 +166,21 @@ export async function saveTracking(game, body, by = "Claude") {
   return { items: items.length, proposed: add.length };
 }
 export async function getTracking(game) { const t = await getJSON(`tracks/${game}`); return t && Array.isArray(t.items) ? t : null; }
+
+// ---------- Review: a deeper look at what the baseline caught (findings, numbers read, capture windows for wave 2) ----------
+const READ_KEYS = ["troops", "max", "regen", "gold", "land", "rank"];
+export function cleanReview(b, dur = 0) {
+  if (!b || typeof b !== "object") throw new Error("Expected a review object");
+  const findings = (Array.isArray(b.findings) ? b.findings : []).slice(0, 30).map((f) => ({ name: clip(f?.name, 60), seen: clip(f?.seen, 300), gaps: f?.gaps ? clip(f.gaps, 240) : undefined, confidence: ["high", "medium", "low"].includes(f?.confidence) ? f.confidence : undefined })).filter((f) => f.name);
+  const windows = (Array.isArray(b.windows) ? b.windows : []).slice(0, 12).map((w) => ({ from: Math.max(0, +w?.from || 0), to: +w?.to || 0, every: Math.min(600, Math.max(0.5, +w?.every || 0)), why: clip(w?.why, 160) }))
+    .map((w) => (dur ? { ...w, to: Math.min(w.to, dur) } : w)).filter((w) => w.to > w.from && w.every > 0).map((w) => ({ ...w, from: +w.from.toFixed(1), to: +w.to.toFixed(1), every: +w.every.toFixed(1) }));
+  const readings = (Array.isArray(b.readings) ? b.readings : []).slice(0, 300).map((r) => { const o = { t: +r?.t }; for (const k of READ_KEYS) if (Number.isFinite(+r?.[k]) && r[k] !== null && r[k] !== "") o[k] = +r[k]; if (typeof r?.atWar === "boolean") o.atWar = r.atWar; if (r?.note) o.note = clip(r.note, 200); return o; })
+    .filter((r) => Number.isFinite(r.t) && r.t >= 0 && (!dur || r.t <= dur + 1) && Object.keys(r).some((k) => k !== "t" && k !== "note"));
+  if (!findings.length && !windows.length && !readings.length && !b.summary) throw new Error("Nothing usable in the review");
+  return { summary: clip(b.summary, 1500), findings, windows, readings };
+}
+export async function saveReviewDoc(game, c, by = "Claude", run) {
+  await putJSON(`review/${game}`, { summary: c.summary, findings: c.findings, windows: c.windows, readingsCount: c.readings.length, by, savedAt: new Date().toISOString(),
+    run: run && typeof run === "object" ? { model: clip(run.model, 40), inputTokens: +run.inputTokens || 0, outputTokens: +run.outputTokens || 0, costUsd: +run.costUsd || 0 } : undefined });
+}
+export async function getReview(game) { const r = await getJSON(`review/${game}`); return r && Array.isArray(r.findings) ? r : null; }

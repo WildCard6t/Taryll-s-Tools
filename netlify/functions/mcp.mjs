@@ -6,7 +6,7 @@ import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js";
 import { z } from "zod";
 import { GAME_RE, ID_RE, keyOk, listGames, listCaptures, getImage, getAnnotations, saveAnnotations,
-  listItems, getItem, saveItem, getPlan, getProfile, getSkimIndex, putJSON, getBin, listKeys, savePlanMerged, getJSON, saveOrientation, getOrientation, getProfileProposal, saveTracking, getTracking } from "../lib/store.mjs";
+  listItems, getItem, saveItem, getPlan, getProfile, getSkimIndex, putJSON, getBin, listKeys, savePlanMerged, getJSON, saveOrientation, getOrientation, getProfileProposal, saveTracking, getTracking, cleanReview, saveReviewDoc, getReview } from "../lib/store.mjs";
 import { listEvidence, toCSV, getEvidenceFile, upgradeGame, isUpgraded, sha256, buildTree, buildTally, getReadings, saveReadings, gameHistory } from "../lib/evidence.mjs";
 
 const text = (v) => ({ content: [{ type: "text", text: typeof v === "string" ? v : JSON.stringify(v, null, 1) }] });
@@ -167,6 +167,17 @@ function buildServer() {
     "Director's Cut: this game's wave-0 orientation (summary, trackables with purpose, relationships, importance and cues, things to ignore), plus any profile additions still waiting for Terrell. Use it to plan targeted captures and lane searches. Read-only.",
     { game }, async ({ game: g }) => { const o = await getOrientation(g); const type = o?.gameType || (await getPlan(g))?.gameType || "roworld";
       return text({ orientation: o, pendingProfileAdditions: await getProfileProposal(type), hint: o ? undefined : "No orientation yet: read the skim and call save_orientation." }); });
+
+  // ---------- Review: a deeper look at what the baseline caught ----------
+  server.tool("save_review",
+    "Director's Cut REVIEW (after wave 1, the baseline): look at what the baseline pictures caught (get_timeline_picture, get_exhibits, get_crops, get_orientation) and save: a short summary; findings (per thing to track: what you can see in the baseline, what is missing, confidence); readings (numbers you could read off the pictures at a video time: troops, max, regen, gold, land, rank, atWar, note; leave out anything you could not read, never guess; they go to Terrell's Data); and windows (capture windows for wave 2 where more pictures would pay: from, to (video seconds), every (seconds), why). Terrell sees windows as a card and may add them to his Recipe; nothing is captured by this tool.",
+    { game, summary: z.string().max(1500).optional(),
+      findings: z.array(z.object({ name: z.string().max(60), seen: z.string().max(300), gaps: z.string().max(240).optional(), confidence: z.enum(["high", "medium", "low"]).optional() })).max(30).optional(),
+      windows: z.array(z.object({ from: z.number().min(0), to: z.number().min(0), every: z.number().min(0.5).max(600), why: z.string().max(160) })).max(12).optional(),
+      readings: z.array(z.object({ t: z.number().min(0), troops: z.number().optional(), max: z.number().optional(), regen: z.number().optional(), gold: z.number().optional(), land: z.number().optional(), atWar: z.boolean().optional(), rank: z.number().int().optional(), note: z.string().max(200).optional() })).max(300).optional() },
+    async ({ game: g, summary, findings, windows, readings }) => { const c = cleanReview({ summary, findings, windows, readings }, +(await getSkimIndex(g))?.duration || 0); await saveReviewDoc(g, c, "Claude");
+      if (c.readings.length) await saveReadings(g, c.readings, "Claude"); return text({ ok: true, findings: c.findings.length, windows: c.windows.length, readings: c.readings.length }); });
+  server.tool("get_review", "Director's Cut: the review of what this game's baseline caught (summary, findings, suggested capture windows). Read-only.", { game }, async ({ game: g }) => text({ review: await getReview(g) }));
 
   // ---------- Track: "tally this" ----------
   server.tool("propose_tracking",

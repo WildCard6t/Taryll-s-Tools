@@ -1,9 +1,9 @@
 // Web API used by the tool pages. Every call needs the header  x-tools-key: <TOOLS_KEY>.
 import { GAME_RE, ID_RE, KINDS, keyOk, listGames, listCaptures, saveCapture, getImage,
   getAnnotations, saveAnnotations, listItems, saveItem, deleteItem,
-  getPlan, getProfile, getSkimIndex, putJSON, putBin, getBin, savePlanMerged, getJSON, listKeys, saveOrientation, getOrientation, getProfileProposal, saveTracking, getTracking } from "../lib/store.mjs";
+  getPlan, getProfile, getSkimIndex, putJSON, putBin, getBin, savePlanMerged, getJSON, listKeys, saveOrientation, getOrientation, getProfileProposal, saveTracking, getTracking, cleanReview, saveReviewDoc, getReview } from "../lib/store.mjs";
 import { assignExhibit, recordCapture, recordCrop, recordSkim, recordHud, listEvidence, toCSV, getEvidenceFile,
-  upgradeGame, isUpgraded, getRecord, setRecycled, buildTree, buildTally, getReadings, gameHistory } from "../lib/evidence.mjs";
+  upgradeGame, isUpgraded, getRecord, setRecycled, buildTree, buildTally, getReadings, saveReadings, gameHistory } from "../lib/evidence.mjs";
 
 const json = (data, status = 200) => new Response(JSON.stringify(data), { status, headers: { "content-type": "application/json", "cache-control": "no-store" } });
 const bad = (msg, status = 400) => json({ error: msg }, status);
@@ -160,6 +160,14 @@ export default async (req) => {
       if (m === "GET") return json({ tracks: await getTracking(game) });
       if (m === "PUT") { let body; try { body = await req.json(); } catch { return bad("Expected JSON"); }
         try { return json({ ok: true, ...(await saveTracking(game, body, "Claude (run from the page)")) }); } catch (e) { return bad(String(e.message || e)); } }
+    }
+    // ---- Review: what the baseline caught (findings, readings, capture windows for wave 2) ----
+    if (route === "review" && game) {
+      if (m === "GET") return json({ review: await getReview(game) });
+      if (m === "PUT") { let body; try { body = await req.json(); } catch { return bad("Expected JSON"); }
+        try { const c = cleanReview(body, +(await getSkimIndex(game))?.duration || 0); await saveReviewDoc(game, c, "Claude (run from the page)", body.run);
+          if (c.readings.length) await saveReadings(game, c.readings, "Claude (run from the page)");
+          return json({ ok: true, findings: c.findings.length, windows: c.windows.length, readings: c.readings.length }); } catch (e) { return bad(String(e.message || e)); } }
     }
     // ---- additions Claude proposes to a game TYPE's shared profile (e.g. roworld): Terrell accepts or dismisses ----
     if (route === "profileprop" && game) {

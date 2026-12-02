@@ -328,6 +328,7 @@ body.dragging::after{content:"Drop the video to open it";position:fixed;inset:10
 .tw .tpback{width:100%;text-align:left}
 .tw #tpTrack textarea{width:100%;box-sizing:border-box;min-height:64px;background:#1a1a1d;border:1px solid var(--e-line);border-radius:5px;padding:7px 8px;color:#d4d4d8;font:13.5px "Barlow",sans-serif;resize:vertical} .tw #tpTrack textarea:focus{border-color:#68b394;outline:none}
 .tw .tprun0{display:flex;gap:6px;flex-wrap:wrap}
+.tw .tpfind{display:grid;gap:4px} .tw .tpfi{font-size:12.5px;color:#8a8a90;line-height:1.35} .tw .tpfi b{color:#d4d4d8;font-weight:600}
 .tw .tprun{display:flex;gap:6px;flex-wrap:wrap;margin:2px 0 4px 26px}
 .tw .tpbtn2{background:none;border:1px solid var(--e-line);color:#a8a8ae;border-radius:5px;padding:5px 9px;font:500 12.5px "Barlow",sans-serif;cursor:pointer} .tw .tpbtn2:hover{border-color:#68b394;color:#fff}
 /* ---- Run with Claude dialog ---- */
@@ -752,6 +753,7 @@ body.studio #studioBtn{background:#68b394;color:#0f1512;border-color:#68b394}
         <textarea id="tpTrackText" rows="3" aria-label="What to tally, in your words" placeholder="e.g. troops, max and gold over time; every city I build; when my land % changes"></textarea>
         <div class="tprun0"><button class="tpbtn" id="tpTrackRun" type="button">▶ Run with Claude</button><button class="tpbtn2" id="tpTrackCopy" type="button">Copy prompt instead</button></div>
         <div class="tphint" id="tpTrackNote"></div></div>
+      <div class="tpbox" id="tpReview" hidden></div>
       <div id="tpRack"></div>
     </aside>
   </div>
@@ -2144,7 +2146,7 @@ const RF=[["troops","Troops"],["max","Max"],["regen","+/s"],["gold","Gold"],["la
 let lastData=null;
 async function loadData(){
   if(!st.gid){ $("#dataBox").replaceChildren(el("div","empty","Open a game first.")); return; } if(!online){ showKey(true); return; }
-  try{ lastData=(await api(`data/${encodeURIComponent(st.gid)}`)).data; try{ lastData.stages=(await api(`stages/${encodeURIComponent(st.gid)}`)).stages; }catch{} try{ lastData.orient=(await api(`orient/${encodeURIComponent(st.gid)}`)).orient; }catch{} try{ lastData.tracks=(await api(`tracks/${encodeURIComponent(st.gid)}`)).tracks; }catch{} renderData(lastData); }catch(e){ $("#dataBox").replaceChildren(el("div","warn","Couldn't load the data: "+e.message)); }
+  try{ lastData=(await api(`data/${encodeURIComponent(st.gid)}`)).data; try{ lastData.stages=(await api(`stages/${encodeURIComponent(st.gid)}`)).stages; }catch{} try{ lastData.orient=(await api(`orient/${encodeURIComponent(st.gid)}`)).orient; }catch{} try{ lastData.tracks=(await api(`tracks/${encodeURIComponent(st.gid)}`)).tracks; }catch{} try{ lastData.review=(await api(`review/${encodeURIComponent(st.gid)}`)).review; }catch{} renderData(lastData); }catch(e){ $("#dataBox").replaceChildren(el("div","warn","Couldn't load the data: "+e.message)); }
 }
 const chips=(obj,lab=k=>k)=>{ const d=el("div","tally"); const ks=Object.keys(obj||{}); if(!ks.length) d.append(el("span","empty","none")); for(const k of ks){ const s=el("span"); s.append(lab(k)+" ",el("b",null,String(obj[k]))); d.append(s); } return d; };
 const fmtVals=v=>v?RF.filter(([k])=>v[k]!=null).map(([k,l])=>`${l} ${typeof v[k]==="boolean"?(v[k]?"yes":"no"):v[k]}`).join(" · ")||"—":"—";
@@ -2153,6 +2155,8 @@ function deltaCell(ch){ const td=el("td"); if(!ch||!Object.keys(ch).length){ td.
 function table(heads,rows){ const t=el("table","dt"), h=el("tr"); heads.forEach(x=>h.append(el("th",null,x))); t.append(h); rows.forEach(r=>t.append(r)); return t; }
 function renderData(d){
   const box=$("#dataBox"); box.textContent=""; const L=k=>CAT[k]?.label||k; anaTiles(d); $("#anaGid").textContent=st.gid||"";
+  const rv=d.review; if(rv){ box.append(el("h3",null,"What the baseline showed · Claude's review"), el("div","empty",rv.summary||""));
+    if(rv.findings?.length) box.append(table(["What","What the pictures show","Missing","Sure?"],rv.findings.map(f=>{ const tr=el("tr"); tr.append(el("td",null,f.name),el("td",null,f.seen),el("td",null,f.gaps||""),el("td",null,f.confidence||"")); return tr; }))); }
   const tk=d.tracks; if(tk?.items?.length){ const mine=(st.plan?.moments||[]).filter(m=>(m.track||[]).length), kept=mine.filter(m=>m.approved||m.locked).length;
     box.append(el("h3",null,`Tallied · ${tk.items.length} item${tk.items.length>1?"s":""}`), el("div","empty",`You asked: "${tk.request||""}". ${mine.length} reading times proposed, ${kept} kept.`));
     box.append(table(["What","Unit","Where","Cue","Times"],tk.items.map(t=>{ const tr=el("tr"); tr.append(el("td",null,t.name),el("td",null,t.unit||""),el("td",null,t.where||t.region||""),el("td",null,t.cue||""),el("td","num",String(mine.filter(m=>m.track.includes(t.id)).length))); return tr; }))); }
@@ -2812,7 +2816,7 @@ async function openParse(tab){
   if(!online){ showKey(true); return; } if(!st.gid){ openGames(); toast("Pick a game first."); return; }
   setStudio(false);
   if(!PARSE.on){ PARSE.on=true; $("#tw").classList.add("parse"); moveInto($("#screen"),$("#tpDock")); moveInto($("#transport"),$("#tpDock")); moveInto(document.querySelector(".rack"),$("#tpRack")); }
-  if(st.orientFor!==st.gid) await loadOrient();
+  if(st.orientFor!==st.gid) await loadOrient(); if(st.reviewFor!==st.gid) await loadReview(); reviewCard();
   if($("#tw").hidden) await openTimeline(); else { renderTree(); renderTw(); }
   if(Math.abs((vid.currentTime||0)-TW.playT)>0.05) vid.currentTime=TW.playT;
   if(tab) showTab(tab); tpShow("parse"); markStage("parse",{cap:"baseline"}[tab]||tab||"plan"); tpFill(); sizeScreen(); draw();
@@ -2832,15 +2836,16 @@ function tpSteps(){ const box=$("#tpSteps"); if(!box) return; box.textContent=""
       ["Brief",!!(st.plan?.brief||"").trim(),(st.plan?.brief||"").trim()?"saved":"what Claude should look for",()=>tpGo("plan","#brief")],
       ["Skim",!!st.skim?.sheets,st.skim?.sheets?`${st.skim.sheets} sheets`:"1 frame a second for Claude",()=>tpGo("plan","#runSkim")],
       ["Claude orients",!!o,o?`${o.trackables.length} things to track`:"copy the prompt",()=>orientAsk()]]],
-    ["Wave 1 · Baseline","automatic: sweeps and screen changes",[
-      ["Baseline",sweeps>0,sweeps?`${sweeps} sweep shots`:"run it",()=>tpGo("cap","#rcpProto, .pane[data-pane=cap] .btn")]]],
+    ["Wave 1 · Baseline","automatic: sweeps and screen changes, then a review",[
+      ["Baseline",sweeps>0,sweeps?`${sweeps} sweep shots`:"run it",()=>tpGo("cap","#rcpProto, .pane[data-pane=cap] .btn")],
+      ["Review what it caught",!!st.review,st.review?`${st.review.readingsCount||0} numbers read`:"Claude looks over the baseline",()=>claudeRun(REVIEW_SPEC)]]],
     ["Wave 2 · Targeted","timestamps aimed at what matters",[
       ["Ask Claude for moments",ms.some(m=>m.by==="claude"),prop?`${prop} waiting for you`:ms.some(m=>m.by==="claude")?"answered":"copy the prompt",()=>tpGo("plan","#copyPrompt")],
       ["Add your own",mine>0,mine?`${mine} added`:"type + Add at playhead",()=>$("#tpCat").focus()],
       ["Approve & collect",ms.length>0&&todo===0,todo?`${todo} without pictures`:ms.length?"all collected":"after moments",()=>tpGo("plan","#approve")]]]];
   let n=0; for(const [title,sub,rows] of waves){ const h=el("div","tpgh"); h.append(el("b",null,title),el("span",null,sub)); box.append(h);
     for(const [label,ok,s,go] of rows){ n++; const b=el("button","tpstep"+(ok?" done":"")); b.type="button"; b.append(el("i",null,ok?"✓":String(n)),el("span",null,label),el("small",null,s)); b.onclick=go; box.append(b); }
-    if(title.startsWith("Wave 0")) tpRunRow(box); }
+    if(title.startsWith("Wave 0")) tpRunRow(box); else if(title.startsWith("Wave 1")) tpRunRow(box,()=>claudeRun(REVIEW_SPEC),reviewAsk,"Run the review with Claude"); }
   tpOrientCard(); }
 // ---------- Wave 0 · Orient: Claude's reading of the whole game, saved per game ----------
 async function loadOrient(){ if(!st.gid) return; const type=st.plan?.gameType||"roworld";
@@ -2976,8 +2981,8 @@ async function orientPrepare(prog,signal){
 async function orientSave(obj,run){ const g=st.gid, j=await api(`orient/${encodeURIComponent(g)}`,{method:"PUT",headers:{"content-type":"application/json"},body:JSON.stringify({...obj,run})});
   await loadOrient(); tpSteps(); if(!$("#tw").hidden){ renderTree(); renderTw(); } return `Saved: ${j.trackables} things to track${j.profileAdditionsProposed?`, and ${j.profileAdditionsProposed} suggested addition${j.profileAdditionsProposed>1?"s":""} to the shared profile waiting for your OK (Parse panel)`:""}.`; }
 const ORIENT_SPEC={title:"Orient: Claude reads the whole game",preparing:"Getting the skim sheets ready…",outEst:3500,maxTokens:16000,prepare:orientPrepare,save:orientSave};
-function tpRunRow(box){ const r=el("div","tprun"); const go=el("button","tpbtn","▶ Run with Claude"); go.type="button"; go.title="Claude reads the skim and fills in what can be tracked. You see the cost before anything is sent."; go.onclick=()=>claudeRun(ORIENT_SPEC);
-  const cp=el("button","tpbtn2","Copy prompt instead"); cp.type="button"; cp.title="For a Claude chat that has the throw.tools connector"; cp.onclick=orientAsk; r.append(go,cp); box.append(r); }
+function tpRunRow(box,run=()=>claudeRun(ORIENT_SPEC),copy=orientAsk,tip="Claude reads the skim and fills in what can be tracked. You see the cost before anything is sent."){ const r=el("div","tprun"); const go=el("button","tpbtn","▶ Run with Claude"); go.type="button"; go.title=tip; go.onclick=run;
+  const cp=el("button","tpbtn2","Copy prompt instead"); cp.type="button"; cp.title="For a Claude chat that has the throw.tools connector"; cp.onclick=copy; r.append(go,cp); box.append(r); }
 // ---------- Track: type what you want tallied; Claude works out what to read, where, and when ----------
 const TRACK_SYSTEM=`You are helping set up data collection for one recorded game in Director's Cut, a tool that files screenshots as evidence. The person has said, in their own words, what they want tallied. You are shown "skim" contact sheets (one small frame per second of the whole game, the video time printed on each small picture), and sometimes an earlier orientation of the game.
 Work out each thing to read (what it is, where on screen, its unit, the cue that shows it changing) and the video times at which to record it so it can be charted later: numbers need regular readings plus readings at moments of change (about one every 15 to 30 seconds, more where it moves fast); events need the moment each one happens. Use the sheet times. At most 80 times in all, spread across the whole game.
@@ -3016,6 +3021,45 @@ $("#tpTrackCopy").onclick=trackAsk;
 $("#tpTrackText").addEventListener("input",()=>{ if(st.gid) ls.set("tt_track_"+st.gid,$("#tpTrackText").value); });
 function trackFill(){ const ta=$("#tpTrackText"); if(document.activeElement!==ta) ta.value=ls.get("tt_track_"+st.gid)||st.tracks?.request||""; const n=st.tracks?.items?.length;
   $("#tpTrackNote").textContent=n?`Last run: ${n} thing${n>1?"s":""} (${st.tracks.items.map(i=>i.name).slice(0,6).join(", ")}${n>6?"…":""}) · ${st.tracks.times} times proposed.`:"Say it your own way. You see the cost before anything is sent."; }
+// ---------- Review: Claude looks over what the baseline caught; reads the numbers it can; suggests capture windows for wave 2 ----------
+const REVIEW_SYSTEM=`You are reviewing the BASELINE of one recorded game in Director's Cut, a tool that files screenshots as evidence. You are shown pictures taken automatically at regular intervals (wave 1), each labelled with its video time. Earlier, the game may have been "oriented": what can be tracked and why.
+Do three things: (1) for each thing worth tracking, say what the baseline pictures actually show about it, what is missing or unreadable at this spacing, and how sure you are; (2) read the numbers you can read confidently off these pictures (troops, max, regen = +/s, gold, land = %, rank, atWar true/false), one row per picture time, leaving out anything you cannot read; (3) suggest capture windows for the next wave where extra pictures would pay: stretches where things change fast or detail is missing, as from and to (video seconds) and every (seconds between pictures).
+Reply with ONE JSON object and nothing else (no prose, no markdown fence):
+{"summary":"what the baseline showed overall, at most 1000 characters",
+ "findings":[{"name":"...","seen":"what the pictures show","gaps":"what is missing","confidence":"high|medium|low"}],
+ "readings":[{"t":video seconds exactly as labelled,"troops":number,"max":number,"regen":number,"gold":number,"land":number,"rank":number,"atWar":true,"note":"short"}],
+ "windows":[{"from":seconds,"to":seconds,"every":seconds,"why":"..."}]}
+Rules: never guess a number; t must be one of the picture times; at most 8 windows, every between 1 and 30; windows inside the video.`;
+async function reviewPrepare(prog,signal){
+  const sw=st.caps.filter(c=>isSweep(c)).sort((a,b)=>a.t-b.t); if(sw.length<3) throw new Error("Run the baseline first (Parse › Baseline). Claude reviews the baseline pictures.");
+  const MAXP=24, pick=sw.length>MAXP?Array.from({length:MAXP},(_,i)=>sw[Math.floor(i*sw.length/MAXP)]):sw, pics=[]; let imgTok=0;
+  for(let i=0;i<pick.length;i++){ if(signal.aborted) throw new Error("cancelled"); prog(`Getting picture ${i+1} of ${pick.length}…`);
+    const blob=await (await api(`image/${encodeURIComponent(st.gid)}/${pick[i].id}/med`)).blob(); imgTok+=await imgTokens(blob); pics.push({t:pick[i].t,b64:await blobB64(blob)}); }
+  if(st.orientFor!==st.gid) await loadOrient(); const o=st.orient; if(st.tracksFor!==st.gid) await loadTracks();
+  const type=st.plan?.gameType||"roworld", brief=(st.plan?.brief||"").trim();
+  const otxt=o?`Orientation: ${o.summary}\nWhat can be tracked: ${o.trackables.map(t=>`${t.name} [${t.importance}] (${t.where||t.region||"?"}${t.cue?"; "+t.cue:""})`).join("; ")}`.slice(0,3500):"(no orientation yet: judge from the pictures what matters)";
+  const ttxt=st.tracks?`What the person asked to have tallied: ${st.tracks.request}`:"";
+  const intro=`Game ${st.gid}, type ${type}. Video length ${ft(st.skim?.duration||st.dur||0)}.\n${brief?"Brief: "+brief+"\n":""}${otxt}\n${ttxt}\nThe baseline pictures follow in video order.`;
+  const content=[{type:"text",text:intro}]; for(const p of pics) content.push({type:"text",text:`Picture at video time ${p.t} s (${ft(p.t)}):`},{type:"image",source:{type:"base64",media_type:"image/jpeg",data:p.b64}});
+  content.push({type:"text",text:"Now write the JSON object."});
+  const txtTok=Math.ceil((REVIEW_SYSTEM.length+content.filter(c=>c.type==="text").reduce((a,c)=>a+c.text.length,0))/3.5);
+  const lines=[`${pick.length} baseline picture${pick.length>1?"s":""}${pick.length<sw.length?` (an even sample of ${sw.length}, to stay cheap)`:""} (about ${imgTok.toLocaleString()} tokens of pictures)`,
+    `${o?"the orientation, ":""}${st.tracks?"what you asked to tally, ":""}your brief and the instructions (about ${txtTok.toLocaleString()} tokens)`,"no video file and nothing else from your PC"];
+  return {system:REVIEW_SYSTEM,content,inTok:imgTok+txtTok,lines}; }
+async function reviewSave(obj,run){ const g=st.gid, j=await api(`review/${encodeURIComponent(g)}`,{method:"PUT",headers:{"content-type":"application/json"},body:JSON.stringify({...obj,run})});
+  await loadReview(); if(!$("#ana").hidden) loadData(); tpSteps(); reviewCard(); if(!$("#tw").hidden){ renderTree(); renderTw(); }
+  return `Saved: ${j.findings} finding${j.findings===1?"":"s"}, ${j.readings} number${j.readings===1?"":"s"} read (see Analyse), ${j.windows} suggested capture window${j.windows===1?"":"s"} (Parse panel).`; }
+const REVIEW_SPEC={title:"Review: what the baseline caught",preparing:"Getting the baseline pictures ready…",outEst:4500,maxTokens:16000,prepare:reviewPrepare,save:reviewSave};
+async function loadReview(){ try{ st.review=(await api(`review/${encodeURIComponent(st.gid)}`)).review; }catch{ st.review=null; } st.reviewFor=st.gid; }
+function reviewAsk(){ const txt=`Review the baseline of ${st.gid} in Director's Cut (throw.tools). Look at the baseline pictures (get_timeline_picture, get_exhibits, get_crops) with get_orientation. Save with save_review: a summary; findings per thing to track (what you can see, what is missing, confidence); the numbers you can read at their video times (troops, max, regen, gold, land, rank, atWar: leave out what you can't read); and capture windows for the next wave (from, to, every, why). Don't take any pictures.`;
+  navigator.clipboard.writeText(txt).then(()=>toast("Review prompt copied. Paste it into Claude; the results show here when you come back."),()=>prompt("Copy this into Claude:",txt)); }
+function reviewCard(){ const box=$("#tpReview"); if(!box) return; const r=st.review; box.textContent=""; if(!r){ box.hidden=true; return; } box.hidden=false;
+  box.append(el("div","tph")); box.firstChild.append(el("b",null,"What the baseline showed"),el("span","tpdim",r.readingsCount?`${r.readingsCount} numbers read`:"no numbers read"));
+  if(r.summary) box.append(el("div","tposum",r.summary));
+  const fl=el("div","tpfind"); for(const f of (r.findings||[]).slice(0,8)){ const d=el("div","tpfi"); d.append(el("b",null,f.name),el("span",null,` · ${f.seen}${f.gaps?" · missing: "+f.gaps:""}`)); if(f.confidence) d.title="confidence: "+f.confidence; fl.append(d); } box.append(fl);
+  if(r.windows?.length){ box.append(el("div","tpoh",`Suggested capture windows (wave 2)`)); const ul=el("div","tpfind"); for(const w of r.windows) ul.append(el("div","tpfi",`${ft(w.from)}–${ft(w.to)} every ${w.every} s: ${w.why}`)); box.append(ul);
+    const row=el("div","links"), ap=el("button","lnk","＋  add these windows to the Recipe"); ap.onclick=()=>{ const rc=recipe(), have=new Set((rc.windows||[]).map(w=>`${w.from}|${w.to}|${w.every}`)); let n=0;
+      for(const w of r.windows) if(!have.has(`${w.from}|${w.to}|${w.every}`)){ rc.windows.push({from:w.from,to:w.to,every:w.every,why:w.why}); n++; } saveRecipe(false); renderRecipe(); draw(); toast(n?`${n} window${n>1?"s":""} added to the Recipe tab. Run it to take them.`:"Those windows are already in the Recipe."); }; row.append(ap); box.append(row); } }
 const orientLines=label=>{ const t=(st.orient?.trackables||[]).filter(x=>(LANE_INFO[label]?.cats||[]).includes(x.lane)); return t.length?`\nTracked here (Claude's orientation): ${t.map(x=>x.name).join(", ")}`:""; };
 function addMomentAt(t,cat){ if(!st.gid) return null; st.plan=st.plan||{moments:[],status:"draft"};
   const m={id:"u"+Date.now().toString(36), t:+Math.max(0,Math.min(TW.dur,t)).toFixed(2), category:cat, priority:2, reason:"", by:"you", locked:true};
