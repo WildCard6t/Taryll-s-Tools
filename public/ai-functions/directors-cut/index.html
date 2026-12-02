@@ -528,7 +528,7 @@ body.dragging::after{content:"Drop the video to open it";position:fixed;inset:10
 <div class="tw" id="tw" hidden role="dialog" aria-modal="true" aria-label="Timeline">
  <div class="twframe">
   <div class="twhead"><span class="twbrand">THROW.TOOLS</span>
-    <nav class="twtabs"><button class="on" type="button" data-tw="timeline">Timeline</button><button type="button" data-tw="room">Evidence room</button><button type="button" data-tw="studio">Studio</button><button type="button" data-tw="data">Data</button><button type="button" data-tw="games">Game history</button></nav>
+    <nav class="twtabs"><button class="on" type="button" data-tw="timeline">Timeline</button><button type="button" data-tw="room">Evidence room</button><button type="button" data-tw="studio">Studio</button><button type="button" data-tw="data">Data</button><button type="button" data-tw="games">Game history</button><button type="button" data-tw="video" title="The video player: open or reopen footage, run the protocol, Plan and Recipe tabs">Video</button></nav>
     <span class="sp"></span><label class="twgame">Game <select id="twGame" aria-label="Select game"></select></label><span class="twinfo" id="twInfo"></span><button class="twbtn" id="twExport" title="The whole timeline as one picture (Downloads), also saved for Claude">Export</button><button class="twicon" id="twClose" title="Close (Esc)" aria-label="Close">✕</button></div>
   <div class="twtools">
     <button class="twicon" id="twPlay" title="Play: move the playhead through the game (Space)" aria-label="Play">▶</button>
@@ -648,7 +648,8 @@ $("#keybox").addEventListener("submit", async e=>{ e.preventDefault(); KEY=$("#k
 async function connect(){
   if(!KEY){ showKey(false); $("#capMsg").textContent="Enter your site key (top right) to save screenshots."; return; }
   try{ await api("ping"); online=true; $("#keybox").hidden=true; toast("Connected."); await refreshGames();
-    if(st.gid) load(); else { const last=ls.get("tt_last"); if(last?.gid) openGame(last.gid); } }
+    // the Timeline is the main window: open the last game straight into it (Game history if there is none yet)
+    if(st.gid){ await load(); openTimeline(); } else { const last=ls.get("tt_last"); if(last?.gid){ await openGame(last.gid); openTimeline(); } else openGames(); } }
   catch(e){ if(e.code!=="unauthorized") toast("Can't reach the site API: "+e.message); }
 }
 connect();
@@ -2434,6 +2435,7 @@ $("#twFitB").onclick=()=>{ setTwZoom(TW.fit,0); }; $("#twJump").onclick=()=>twSc
 $("#twExport").onclick=()=>exportTimelinePicture();
 document.querySelectorAll("#tw .twtabs button").forEach(b=>b.onclick=()=>{ const k=b.dataset.tw; if(k==="timeline") return; $("#twClose").click();
   if(k==="room") openRoom(); else if(k==="studio") setStudio(true); else if(k==="data") showTab("data"); else if(k==="games") openGames(); });
+$("#twClose").title="Close the Timeline and go to the video player";
 $("#twClose").onclick=()=>{ twPlayStop(); $("#tw").hidden=true; document.body.style.overflow=""; TW.io?.disconnect(); for(const u of TW.urls.values()) URL.revokeObjectURL(u); TW.urls.clear(); $("#twInner").textContent=""; };
 $("#topTimeline").onclick=()=>openTimeline();
 // ruler: click or drag to move the playhead
