@@ -276,6 +276,7 @@ body.dragging::after{content:"Drop the video to open it";position:fixed;inset:10
       </div>
       <div class="row">
         <button class="btn cyan" id="runCap" disabled>Run protocol on this video</button>
+        <button class="btn primary" id="resumeCap" hidden>Continue where you left off</button>
         <button class="btn" id="stopCap" hidden>Stop</button>
       </div>
       <div class="progress"><div id="capBar"></div></div>
@@ -376,7 +377,7 @@ const CAT = {
   decision:{c:"#ffba30",a:1,label:"Decision"}, outcome:{c:"#5ae678",a:1,label:"Outcome"}, threat:{c:"#ff4848",a:1,label:"Threat"},
   opportunity:{c:"#b07cff",a:1,label:"Opportunity"}, check:{c:"#4f8dff",a:1,label:"Gauge check"},
   build:{c:"#ff5fd2",a:1,label:"Build"}, capture:{c:"#e8c547",a:1,label:"Capture"}, sea:{c:"#22b8a6",a:1,label:"Sea"},
-  request:{c:"#f5f7fa",a:.9,label:"Your request"}, manual:{c:"#f5f7fa",a:.9,label:"Manual"} };
+  request:{c:"#f5f7fa",a:.9,label:"Your request"}, manual:{c:"#f5f7fa",a:.9,label:"Manual"}, stitch:{c:"#c9b8ff",a:.9,label:"Stitch (resumed run)"} };
 const MOMENT_CATS=["decision","outcome","threat","opportunity","check","build","capture","sea"];
 // Fields for the Build / Capture / Sea categories (task 09)
 const BUILD_TYPES=["city","port","factory","other"], OWNERS=["me","neighbour"], DIRS=["gained","lost"], SEA_KINDS=["warship","landing","trade arrival","other"];
@@ -584,7 +585,7 @@ async function load(){
     if(gt && /^[A-Za-z0-9_-]+$/.test(gt)){ try{ st.profile=(await api(`profile/${encodeURIComponent(gt)}`)).profile; }catch{} }
     if(st.still){ st.dur=Math.max(1, st.skim?.duration||0, ...st.caps.map(c=>c.t), ...(st.plan?.moments||[]).map(m=>m.t), ...(st.ann?.notes||[]).map(n=>n.t1||0))+0.5; showStill(); sizeScreen(); }
     if(gt && /^[A-Za-z0-9_-]+$/.test(gt)){ try{ st.hudbox=(await api(`hudbox/${encodeURIComponent(gt)}`)).hudbox; }catch{} }
-    renderAnnInfo(); renderThumbs(); renderNotes(); renderMsgs(); renderPlan(); renderHud(); draw();
+    renderAnnInfo(); renderThumbs(); renderNotes(); renderMsgs(); renderPlan(); renderHud(); renderResume(); draw();
     if(st.upgradedFor!==st.gid){ st.upgradedFor=st.gid; st.upgradeP=runUpgrade(st.gid); }
   }catch(e){ if(e.code!=="unauthorized") toast("Couldn't load saved data: "+e.message); }
 }
@@ -969,15 +970,41 @@ function buildPlan(onlyRules){
   for(const r of rules){ const ev=Math.max(.5,r.every||1); for(let t=r.from;t<=Math.min(r.to,st.dur);t+=ev) add(t,"request"); }
   return [...pts.entries()].sort((a,b)=>a[0]-b[0]).map(([t,s])=>({t,why:[...s]}));
 }
-async function runProtocol(onlyRules){
+// ---------- continue where you left off ----------
+// A protocol run saves a checkpoint (last frame checked) as it goes; if it's stopped or the tab closes, "Continue" restarts
+// at that frame. The frame before it is re-read first so change detection compares exactly as an unbroken run would,
+// and a stitch pair (the frame before the join and the frame at it) is filed so the join is visible in the evidence.
+const ckKey=()=>"tt_ckpt_"+st.gid;
+function resumeInfo(){
+  if(!st.gid||!st.dur) return null;
+  const ck=ls.get(ckKey()); if(ck && ck.t < st.dur-0.5) return ck;
+  const runs=[...new Set(st.caps.map(c=>c.run).filter(r=>/^protocol /.test(r||"")))].sort(); const lastRun=runs[runs.length-1]; if(!lastRun || ck===false) return null;
+  const tMax=Math.max(...st.caps.filter(c=>c.run===lastRun).map(c=>c.t));
+  const finished=(st.runsDone||[]).includes(lastRun);
+  return !finished && tMax < st.dur-PROTO.sweep-1 ? {t:tMax, run:lastRun, tag:null, derived:true} : null;
+}
+function renderResume(){ const r=resumeInfo(), b=$("#resumeCap"); b.hidden=!r||st.capturing||st.still; if(r) b.textContent=`Continue where you left off (from ${fmt(r.t)})`; }
+async function runProtocol(onlyRules,resume){
   if(!needVideo()) return;
   if(st.capturing) return;
   if(!online){ showKey(true); return; }
-  st.capturing=true; st.stopCap=false; $("#runCap").disabled=true; $("#stopCap").hidden=false;
-  const plan=buildPlan(onlyRules); let prev=null, last=-99, saved=0, skipped=0, reached=0, err=null; const run=(onlyRules?"request ":"protocol ")+new Date().toISOString().slice(0,16).replace("T"," ");
-  const C={sweep:{new:0,had:0,bin:0},change:{new:0,had:0,bin:0},request:{new:0,had:0,bin:0}}; let scans=0, bigDiff=0, tooSoon=0;
+  st.capturing=true; st.stopCap=false; $("#runCap").disabled=true; $("#stopCap").hidden=false; $("#resumeCap").hidden=true;
+  const plan=buildPlan(onlyRules); let prev=null, last=-99, saved=0, skipped=0, reached=0, err=null; const run=(onlyRules?"request ":resume?"protocol (resumed) ":"protocol ")+new Date().toISOString().slice(0,16).replace("T"," ");
+  const C={sweep:{new:0,had:0,bin:0},change:{new:0,had:0,bin:0},request:{new:0,had:0,bin:0}}; let scans=0, bigDiff=0, tooSoon=0, k0=0, stitch=null;
   try{
-    for(let k=0;k<plan.length;k++){
+    if(resume){
+      k0=Math.max(0,plan.findIndex(p=>p.t>=resume.t-0.05)); if(plan[k0]?.t>resume.t+0.05 && k0>0) k0--;   // start AT the last frame checked
+      const t0=plan[k0].t;
+      // the shot timer carries on from the last protocol shot before the join, as in an unbroken run
+      const before=st.caps.filter(c=>/^protocol/.test(c.run||"")&&c.t<t0&&!(c.reasons||[]).includes("stitch")); if(before.length) last=Math.max(...before.map(c=>c.t));
+      if(k0>0){ await seek(probe,plan[k0-1].t); prev=grayThumb(probe);
+        // stitch pair: the frame before the join and the frame at the join, filed together
+        const sid="st-"+Date.now().toString(36), opts=ph=>({run, category:"stitch", by:"auto", priority:4, momentId:sid, phase:ph});
+        const a=await storeCapture(plan[k0-1].t,["stitch","before"],{...opts("before"),id:sid+"-b"});
+        await seek(probe,t0); const b=await storeCapture(t0,["stitch","after"],{...opts("after"),id:sid+"-a"});
+        stitch={before:plan[k0-1].t, at:t0, saved:(a?1:0)+(b?1:0)}; }
+    }
+    for(let k=k0;k<plan.length;k++){
       if(st.stopCap) break;
       const {t,why}=plan[k]; reached=t;
       await seek(probe,t);
@@ -991,6 +1018,7 @@ async function runProtocol(onlyRules){
         const tally=k2=>{ for(const r of reasons) if(C[r]) C[r][k2]++; };   // a shot taken for two reasons counts under both
         if(ok){ saved++; last=t; tally("new"); } else { skipped++; tally(binned?"bin":"had"); }
       }
+      if(!onlyRules) ls.set(ckKey(),{t, run, tag:protoTag(), at:Date.now()});   // checkpoint for "Continue where you left off"
       $("#capBar").style.width=((k+1)/plan.length*100)+"%";
       $("#capMsg").textContent=`Scanning ${fmt(t)} of ${fmt(st.dur)} · ${saved} new · ${skipped} already had`;
       if(k%5===0){ renderThumbs(); draw(); }
@@ -1009,16 +1037,21 @@ async function runProtocol(onlyRules){
     const reqRules=onlyRules||st.reqs.flatMap(r=>r.rules||[]);
     if(reqRules.length) lines.push(`Requested windows: ${reqRules.length}, giving ${tot(C.request)} shots (${C.request.new} new).`);
     else if(!onlyRules) lines.push("Requested windows: none (ask Claude in Chat to add some).");
-    if(!full) warn.push(err?`Stopped by an error at ${fmt(reached)}: ${err}. Run again to finish; it skips what's done.`:`Stopped at ${fmt(reached)} of ${fmt(st.dur)}, so the rest of the video wasn't scanned.`);
+    if(resume){ lines.unshift(`Resumed at ${fmt(plan[k0]?.t||0)}, where the earlier run${resume.run?` (${resume.run})`:""} left off. It re-read the frame before (${fmt(stitch?.before??0)}) so change detection carried on as if unbroken${stitch?`, and filed a stitch pair at ${fmt(stitch.before)} / ${fmt(stitch.at)} to mark the join (${stitch.saved} new)`:""}. Shots before the join were not re-checked.`);
+      if(resume.tag && resume.tag!==protoTag()) warn.push(`Settings changed since the earlier run (${resume.tag} → ${protoTag()}), so shot timing differs on each side of the join.`); }
+    if(!full) warn.push(err?`Stopped by an error at ${fmt(reached)}: ${err}. Press "Continue where you left off" to finish.`:`Stopped at ${fmt(reached)} of ${fmt(st.dur)}. Press "Continue where you left off" to carry on from there.`);
+    if(full && !onlyRules){ ls.set(ckKey(),false); st.runsDone=[...(st.runsDone||[]),run]; }
     const verdict=full&&(onlyRules||tot(C.sweep)>=expSweep-1)?"Covered the whole video as set.":full?"Finished, but fewer sweep shots than expected.":"Only part of the video was covered.";
     saveRunReport({kind:onlyRules?"requests":"protocol", run, settings:protoTag(), video:{file:st.file||"", length:+st.dur.toFixed(1)}, covered:[0,+reached.toFixed(1)],
-      complete:full, verdict, counts:{sweep:C.sweep, change:C.change, request:C.request, saved, skipped}, lines, warnings:warn}, "#capReport");
+      complete:full, verdict, counts:{sweep:C.sweep, change:C.change, request:C.request, saved, skipped}, lines, warnings:warn,
+      ...(resume?{resumedFrom:+(plan[k0]?.t||0).toFixed(1), previousRun:resume.run||"", stitch}:{})}, "#capReport");
   }
   const stopped=st.stopCap;
-  st.capturing=false; $("#runCap").disabled=false; $("#stopCap").hidden=true; renderThumbs(); draw();
+  st.capturing=false; $("#runCap").disabled=false; $("#stopCap").hidden=true; renderThumbs(); draw(); renderResume();
   if(!onlyRules && !stopped && $("#hudAuto").checked) runHud();
 }
-$("#runCap").onclick=()=>runProtocol();
+$("#runCap").onclick=()=>{ ls.set(ckKey(),null); runProtocol(); };
+$("#resumeCap").onclick=()=>{ const r=resumeInfo(); if(r) runProtocol(null,r); };
 $("#stopCap").onclick=()=>st.stopCap=true;
 
 function renderThumbs(){
@@ -1467,7 +1500,7 @@ $("#evZip").onclick=async()=>{
 
 // ---------- evidence room: big timeline + folder tree + custody inspector (same tree Claude gets) ----------
 const ROOM_ROWS=[["1_frames","Frames"],["2_closeups","Close-ups"],["3_skim","Skim sheets"],["4_hud","HUD strips"],["bin","Bin"],["_retired","Retired"]];
-const LINK_COL={"closeup-of":"rgba(139,151,164,.55)","build-before":"#ff5fd2","build-after":"#ff5fd2","decision-outcome":"#ffba30","replaced-by":"rgba(139,151,164,.8)"};
+const LINK_COL={"stitch":"#c9b8ff","closeup-of":"rgba(139,151,164,.55)","build-before":"#ff5fd2","build-after":"#ff5fd2","decision-outcome":"#ffba30","replaced-by":"rgba(139,151,164,.8)"};
 const room={tree:null, sel:null, marks:[]};
 const catColor=c=>({skim:"#8b97a4",hud:"#40d6ff"})[c]||CAT[c]?.c||"#8b97a4";
 async function openRoom(){
@@ -1553,7 +1586,7 @@ function inspect(p){
     for(const l of lks){ const other=l.from===p?l.to:l.from, o=room.tree.items[other]; const out=l.from===p, X=o.exhibit, txt=({
         "closeup-of":out?`close-up of ${X}`:`close-up: ${X}`, "build-before":out?`before shot of ${X}`:`before shot: ${X}`,
         "build-after":out?`after-check: ${X}`:`after-check of ${X}`, "decision-outcome":out?`outcome: ${X}`:`decision: ${X}`,
-        "replaced-by":out?`replaced by ${X}`:`replaces ${X}` })[l.type]||X;
+        "replaced-by":out?`replaced by ${X}`:`replaces ${X}`, "stitch":out?`stitched to ${X} (run resumed here)`:`stitched from ${X} (frame before the break)` })[l.type]||X;
       const b=el("button","btn",txt); b.style.padding="2px 8px"; b.style.borderColor=LINK_COL[l.type]; b.onclick=()=>{ room.sel=other; renderTree(); drawRoomTl(); inspect(other); }; lk.append(b); }
     box.append(lk); }
   if(it.t!=null && st.dur){ const go=el("button","btn","Show this moment in the video"); go.onclick=()=>{ $("#roomClose").click(); vid.currentTime=it.t; vid.pause(); draw(); }; box.append(go); }

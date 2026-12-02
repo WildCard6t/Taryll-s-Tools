@@ -175,7 +175,7 @@ function buildServer() {
     "HUD strips stack one HUD crop per second (time printed on each row) for reading troops, max and +/s. Optional filters. Read-only.",
     { game, from: z.number().optional().describe("Start of window, video seconds"), to: z.number().optional().describe("End of window, video seconds"),
       kind: z.enum(["capture", "crop", "skim", "hud"]).optional(),
-      format: z.enum(["csv", "json", "tree"]).optional().describe("csv (default), json, or tree: the folder layout Terrell sees in the Evidence room and on his PC (<GAME>/1_frames, 2_closeups, 3_skim, 4_hud, bin, _retired) with links: closeup-of, build-before, build-after, decision-outcome, replaced-by") },
+      format: z.enum(["csv", "json", "tree"]).optional().describe("csv (default), json, or tree: the folder layout Terrell sees in the Evidence room and on his PC (<GAME>/1_frames, 2_closeups, 3_skim, 4_hud, bin, _retired) with links: closeup-of, build-before, build-after, decision-outcome, replaced-by, stitch (a resumed protocol run: the frame before the break and the frame where it carried on)") },
     async ({ game, from, to, kind, format }) => {
       let up = null;
       if (!(await isUpgraded(game))) up = await upgradeGame(game, 6000);

@@ -235,6 +235,7 @@ export function buildTree(game, recs, plan) {
   for (const fs of Object.values(byMoment)) {
     const ph = (p) => fs.find((f) => (f.phase || "at") === p);
     const b = ph("before"), a = ph("at"), af = ph("after");
+    if (b && af && !a && b.category === "stitch") { links.push({ type: "stitch", from: b.path, to: af.path }); continue; }   // resumed run: frame before the break -> frame at the join
     if (b && a) links.push({ type: "build-before", from: b.path, to: a.path });
     if (a && af) links.push({ type: "build-after", from: a.path, to: af.path });
   }
