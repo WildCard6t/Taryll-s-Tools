@@ -137,6 +137,11 @@ export default async (req) => {
       let done = 0; for (const id of ids) if (await setRecycled(game, id, !body.restore)) done++;
       return json({ ok: true, done });
     }
+    // ---- Claude's proposed recipe for a game (Studio): GET / DELETE /api/proposal/:game ----
+    if (route === "proposal" && game) {
+      if (m === "GET") return json({ proposal: (await getJSON(`proposal/${game}`)) || null });
+      if (m === "DELETE") { await putJSON(`proposal/${game}`, { dismissed: true }); return json({ ok: true }); }
+    }
     // ---- named capture recipes (Studio): GET /api/presets, PUT /api/presets/:name ----
     if (route === "presets") {
       if (m === "GET" && !game) { const keys = await listKeys("presets/"); return json({ presets: (await Promise.all(keys.map((k) => getJSON(k)))).filter(Boolean) }); }

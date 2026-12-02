@@ -219,9 +219,23 @@ function buildServer() {
     "whether it has a skim, the source video file name, last activity, and the last run's verdict and how far it got. Start here to find a game. Read-only.",
     {}, async () => text({ games: await gameHistory() }));
 
+  server.tool("propose_recipe",
+    "Director's Cut Studio: send Terrell a proposed capture recipe for a game. Read his 'track' list first (get_recipes with game), plus get_skim, get_profile and get_game_data. " +
+    "You fill in the blanks: WHEN to shoot (windows: from/to/every in video seconds, with a why) and WHAT to read or crop (reads: fields to read like troops/max/regen/gold/land/atWar/rank or events; regions: profile region ids to crop). " +
+    "Leave out what doesn't serve his list; for a simple game cover broadly, for a busy game be selective. Give an estimate (shots, MB at ~0.45 MB per full shot) and a short note on trade-offs. " +
+    "It appears in his Recipe tab to review, apply, save and run; nothing runs until he presses Run. Optional proto changes {sweep,step,diff,gap} only if clearly better.",
+    { game, windows: z.array(z.object({ from: z.number().min(0), to: z.number().min(0), every: z.number().min(0.5).max(60), why: z.string().max(160) })).max(60),
+      reads: z.array(z.object({ field: z.string().max(40), how: z.string().max(160).optional() })).max(20).optional(),
+      regions: z.array(z.string().max(40)).max(12).optional(),
+      proto: z.object({ sweep: z.number().optional(), step: z.number().optional(), diff: z.number().optional(), gap: z.number().optional() }).optional(),
+      estimate: z.object({ shots: z.number().optional(), mb: z.number().optional() }).optional(), note: z.string().max(1500).optional(),
+      suggestions: z.array(z.object({ what: z.string().max(160), why: z.string().max(200).optional() })).max(12).optional()
+        .describe("Things you noticed in the footage that aren't on his list but may matter (new numbers, events, UI elements). He can add each with one click.") },
+    async ({ game: g, ...p }) => { await putJSON(`proposal/${g}`, { ...p, by: "Claude", at: new Date().toISOString() }); return text({ ok: true, windows: p.windows.length, hint: "Tell Terrell it's waiting in Studio > Recipe." }); });
+
   server.tool("get_recipes",
     "Director's Cut Studio: capture recipes. With game: the recipe saved with that game's plan (the parameters its data set was captured with). Without: Terrell's named, reusable recipes. " +
-    "A recipe = {name, proto:{sweep,step,diff,gap,q,maxW}, windows:[{from,to,every,why}] (extra shots, video seconds), hud (HUD strip after the run), buildAfter}. Read-only.",
+    "A recipe = {name, track (what Terrell wants tracked, in his words), proto:{sweep,step,diff,gap,q,maxW}, windows:[{from,to,every,why}] (extra shots, video seconds), hud (HUD strip after the run), buildAfter}. Read-only.",
     { game: game.optional() },
     async ({ game: g }) => g ? text({ game: g, recipe: (await getPlan(g))?.recipe || null })
       : text({ recipes: (await Promise.all((await listKeys("presets/")).map((k) => getJSON(k)))).filter(Boolean) }));

@@ -297,6 +297,10 @@ body.dragging::after{content:"Drop the video to open it";position:fixed;inset:10
 
     <div class="pane" data-pane="recipe" hidden>
       <div class="empty">What to capture for this game. Set it, press <b>Run</b>, and the shots land on the tracks as they are taken. Run again to add more; it skips what's already done and you can always continue where it stopped.</div>
+      <h3>What do you want to track?</h3>
+      <textarea id="rcpTrack" style="min-height:96px" aria-label="What to track, in your words"></textarea>
+      <div class="row"><button class="btn cyan" id="rcpAsk">Ask Claude to propose a recipe</button><button class="btn" id="rcpCheck">Check for Claude's proposal</button></div>
+      <div id="rcpProposal"></div>
       <h3>Saved recipes</h3>
       <div class="row"><select id="rcpPick" aria-label="Saved recipes"><option value="">Load a saved recipe…</option></select><input type="text" id="rcpName" placeholder="name, e.g. roworld-standard" size="16"><button class="btn" id="rcpSave">Save recipe</button></div>
       <h3>Baseline</h3>
@@ -1832,6 +1836,7 @@ async function renderSideGames(){
 const recipe=()=>{ st.plan=st.plan||{moments:[],status:"draft"}; st.plan.recipe=st.plan.recipe||{windows:[]}; return st.plan.recipe; };
 function recipeWindows(){ return (st.plan?.recipe?.windows||[]).filter(w=>w.to>w.from&&w.every>0); }
 function renderRecipe(){
+  renderTrack(); if(st.gid && st.propFor!==st.gid){ st.propFor=st.gid; loadProposal(true); }
   const box=$("#rcpWins"); box.textContent=""; const r=st.plan?.recipe||{windows:[]};
   $("#rcpHud").checked=r.hud??$("#hudAuto").checked; if(r.name&&document.activeElement!==$("#rcpName")) $("#rcpName").value=r.name;
   if(!r.windows?.length) box.append(el("div","empty","No windows yet."));
@@ -1849,7 +1854,7 @@ function addWindow(from,to){ const r=recipe(); r.windows.push({from:+Math.max(0,
 $("#rcpAddWin").onclick=()=>{ if(!st.gid){ toast("Open a game first."); return; } const t=vid.currentTime||0; addWindow(t,t+30); };
 $("#rcpAddWinHere").onclick=()=>{ if(!st.gid){ toast("Open a game first."); return; } const t=vid.currentTime||0; addWindow(t-15,t+15); };
 $("#rcpHud").onchange=e=>{ recipe().hud=e.target.checked; $("#hudAuto").checked=e.target.checked; ls.set("tt_hud",e.target.checked); saveRecipe(false); };
-function recipeSnapshot(){ const r=recipe(); return {format:"dcut-recipe/1", name:($("#rcpName").value||"").trim()||r.name||"", proto:protoVals(), windows:r.windows||[], hud:!!$("#rcpHud").checked, buildAfter:buildAfter()}; }
+function recipeSnapshot(){ const r=recipe(); return {format:"dcut-recipe/1", name:($("#rcpName").value||"").trim()||r.name||"", track:($("#rcpTrack").value||"").trim(), proto:protoVals(), windows:r.windows||[], reads:r.reads||[], regions:r.regions||[], hud:!!$("#rcpHud").checked, buildAfter:buildAfter()}; }
 // save into this game's plan (so the dataset remembers its parameters); with named=true also as a reusable named recipe
 async function saveRecipe(named){
   if(!st.gid) return; const snap=recipeSnapshot(); Object.assign(recipe(),{name:snap.name, proto:snap.proto, hud:snap.hud}); savePlanDoc();
@@ -1864,12 +1869,56 @@ async function loadRecipeList(){ try{ const {presets}=await api("presets"); cons
   for(const p of presets){ const o=el("option",null,`${p.name} (sweep ${p.proto?.sweep}s${p.windows?.length?`, ${p.windows.length} window${p.windows.length>1?"s":""}`:""})`); o.value=p.name; sel.append(o); } sel.value=cur; return presets; }catch{ return []; } }
 $("#rcpPick").onchange=async e=>{ const nm=e.target.value; if(!nm) return; const presets=await loadRecipeList(); const p=presets.find(x=>x.name===nm); if(!p) return;
   for(const k of Object.keys(PROTO_DEF)) if(p.proto?.[k]!=null) setProto(k,p.proto[k]);
-  const r=recipe(); r.name=p.name; r.windows=(p.windows||[]).map(w=>({...w})); r.hud=!!p.hud; $("#rcpName").value=p.name; $("#hudAuto").checked=r.hud;
+  const r=recipe(); r.name=p.name; r.windows=(p.windows||[]).map(w=>({...w})); r.hud=!!p.hud; if(p.track){ r.track=p.track; $("#rcpTrack").value=p.track; } r.reads=p.reads||[]; r.regions=p.regions||[]; $("#rcpName").value=p.name; $("#hudAuto").checked=r.hud;
   saveRecipe(false); renderRecipe(); draw(); toast(`Loaded recipe "${p.name}".`); };
 $("#rcpSave").onclick=()=>saveRecipe(true);
 $("#rcpRun").onclick=async()=>{ if(!needVideo()) return; await saveRecipe(false); $("#hudAuto").checked=$("#rcpHud").checked; ls.set(ckKey(),null); const p=runProtocol(); renderResumeRecipe(); await p; renderResumeRecipe(); renderSideGames(); };
 $("#rcpCont").onclick=async()=>{ const r=resumeInfo(); if(!r) return; const p=runProtocol(null,r); renderResumeRecipe(); await p; renderResumeRecipe(); renderSideGames(); };
 $("#rcpStop").onclick=()=>{ st.stopCap=true; };
+// ---------- "What do you want to track?" + Claude-proposed recipe ----------
+// Default per game type; Terrell edits it in his own words. Claude fills in the blanks: when to shoot and what to read.
+const TRACK_DEFAULTS={roworld:`Numbers (as graphs over time): troops, max, +/s, gold, land %, rank, at war.
+Events: my builds (city, port, factory, other) with before/after; captures gained or lost; attacks on me and my attacks; the event feed (betrayals, eliminations, alliance offers).
+Neighbours: who is biggest on my border and their troop counts.
+Secondary (only if cheap): boats and sea activity.
+Leave out: menus, chat spam, anything off-map.
+Anything else you notice that seems to matter: suggest it and ask me.`};
+const trackDefault=()=>TRACK_DEFAULTS[($("#gtype").value||"").trim().toLowerCase()]||"Numbers to graph over time:\nEvents to catch:\nLeave out:";
+function renderTrack(){ if(document.activeElement===$("#rcpTrack")) return; $("#rcpTrack").value=st.plan?.recipe?.track||trackDefault(); }
+$("#rcpTrack").addEventListener("change",()=>{ if(!st.gid) return; recipe().track=$("#rcpTrack").value.trim(); savePlanDoc(); });
+$("#rcpAsk").onclick=async()=>{
+  if(!st.gid){ toast("Open a game first."); return; } recipe().track=$("#rcpTrack").value.trim(); savePlanDoc();
+  const txt=`Propose a capture recipe for ${st.gid} in Director's Cut (throw.tools). What I want tracked:\n${recipe().track}\n\n`+
+    `Read get_recipes (game ${st.gid}), get_skim, get_profile and get_game_data first. Then fill in the blanks: when to screenshot (windows: from, to, every N s, why) and what to read or crop at each (fields, profile regions). `+
+    `Leave out anything that doesn't serve my list; cover broadly if the game is simple, be selective if it's busy. Give an estimate of shots and MB, then send it with propose_recipe so it shows in my Recipe tab. Don't run anything.`;
+  try{ await navigator.clipboard.writeText(txt); toast("Prompt copied. Paste it into Claude, then press Check for Claude's proposal."); }
+  catch{ $("#rcpTrack").value=txt; $("#rcpTrack").select(); toast("Copy the selected text and paste it into Claude."); } };
+async function loadProposal(quiet){
+  if(!st.gid||!online) return; let p=null; try{ p=(await api(`proposal/${encodeURIComponent(st.gid)}`)).proposal; }catch{}
+  const box=$("#rcpProposal"); box.textContent="";
+  if(!p||p.dismissed||!p.windows){ if(!quiet) toast("No proposal from Claude yet."); return; }
+  const card=el("div","runrep"); card.append(el("h4",null,`Claude's proposal · ${p.windows.length} window${p.windows.length===1?"":"s"}`),
+    el("small",null,`${new Date(p.at).toLocaleString()}${p.estimate?` · about ${p.estimate.shots??"?"} shots, ${p.estimate.mb??"?"} MB`:""}`));
+  const ul=el("ul"); for(const w of p.windows) ul.append(el("li",null,`${fmt(w.from)}–${fmt(w.to)} every ${w.every}s: ${w.why}`)); card.append(ul);
+  if(p.reads?.length) card.append(el("div",null,"Read: "+p.reads.map(r=>r.field+(r.how?` (${r.how})`:"")).join(", ")));
+  if(p.regions?.length) card.append(el("div",null,"Crop regions: "+p.regions.join(", ")));
+  if(p.proto) card.append(el("div",null,"Suggested baseline: "+Object.entries(p.proto).map(([k,v])=>`${k} ${v}`).join(", ")));
+  if(p.note) card.append(el("div","empty",p.note));
+  // things Claude noticed that aren't on the list yet: one click adds them to "What do you want to track?"
+  if(p.suggestions?.length){ card.append(el("div",null,"Claude also noticed (not on your list yet):"));
+    for(const sg of p.suggestions){ const r2=el("div","row"); const b=el("button","btn","+ Add"); b.style.padding="2px 8px";
+      b.onclick=()=>{ const ta=$("#rcpTrack"); ta.value=(ta.value.trim()+"\nAlso track: "+sg.what).trim(); recipe().track=ta.value; savePlanDoc(); b.disabled=true; b.textContent="Added"; };
+      r2.append(b, el("span",null,`${sg.what}${sg.why?` (${sg.why})`:""}`)); card.append(r2); } }
+  const row=el("div","row"), ap=el("button","btn primary","Apply to recipe"), dis=el("button","btn","Dismiss");
+  ap.onclick=()=>{ const r=recipe(); const have=new Set((r.windows||[]).map(w=>`${w.from}|${w.to}|${w.every}`));
+    for(const w of p.windows) if(!have.has(`${w.from}|${w.to}|${w.every}`)) r.windows.push({from:w.from,to:w.to,every:w.every,why:w.why});
+    if(p.proto) for(const [k,v] of Object.entries(p.proto)) if(PROTO_DEF[k]!=null&&v!=null) setProto(k,v);
+    r.reads=p.reads||r.reads; r.regions=p.regions||r.regions; saveRecipe(false); renderRecipe(); draw(); toast("Applied. Check the windows, then Save recipe or Run."); };
+  dis.onclick=async()=>{ try{ await api(`proposal/${encodeURIComponent(st.gid)}`,{method:"DELETE"}); }catch{} box.textContent=""; };
+  row.append(ap,dis); card.append(row); box.append(card);
+}
+$("#rcpCheck").onclick=()=>loadProposal(false);
+
 // mirror the baseline run's progress and message in the Recipe tab
 new MutationObserver(()=>{ $("#rcpMsg").textContent=$("#capMsg").textContent; $("#rcpBar").style.width=$("#capBar").style.width; }).observe($("#capMsg"),{childList:true,characterData:true,subtree:true});
 new MutationObserver(()=>{ $("#rcpBar").style.width=$("#capBar").style.width; }).observe($("#capBar"),{attributes:true});
