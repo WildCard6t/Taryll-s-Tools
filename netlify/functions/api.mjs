@@ -1,7 +1,7 @@
 // Web API used by the tool pages. Every call needs the header  x-tools-key: <TOOLS_KEY>.
 import { GAME_RE, ID_RE, KINDS, keyOk, listGames, listCaptures, saveCapture, getImage,
   getAnnotations, saveAnnotations, listItems, saveItem, deleteItem,
-  getPlan, getProfile, getSkimIndex, putJSON, putBin, getBin, savePlanMerged, getJSON, listKeys, saveOrientation, getOrientation, getProfileProposal, saveTracking, getTracking, cleanReview, saveReviewDoc, getReview, proposeFound } from "../lib/store.mjs";
+  getPlan, getProfile, getSkimIndex, putJSON, putBin, getBin, savePlanMerged, getJSON, listKeys, saveOrientation, getOrientation, getProfileProposal, saveTracking, getTracking, cleanReview, saveReviewDoc, getReview, proposeFound, saveLanes, getLanes, laneMapFor } from "../lib/store.mjs";
 import { assignExhibit, recordCapture, recordCrop, recordSkim, recordHud, listEvidence, toCSV, getEvidenceFile,
   upgradeGame, isUpgraded, getRecord, setRecycled, buildTree, buildTally, getReadings, saveReadings, gameHistory } from "../lib/evidence.mjs";
 
@@ -161,6 +161,12 @@ export default async (req) => {
       if (m === "PUT") { let body; try { body = await req.json(); } catch { return bad("Expected JSON"); }
         try { return json({ ok: true, ...(await saveTracking(game, body, "Claude (run from the page)")) }); } catch (e) { return bad(String(e.message || e)); } }
     }
+    // ---- Custom lanes: extra Timeline rows for this game, made from what Claude found and accepted by Terrell ----
+    if (route === "lanes" && game) {
+      if (m === "GET") return json({ lanes: await getLanes(game) });
+      if (m === "PUT") { let body; try { body = await req.json(); } catch { return bad("Expected JSON"); }
+        try { return json({ ok: true, ...(await saveLanes(game, body)) }); } catch (e) { return bad(String(e.message || e)); } }
+    }
     // ---- Find: moments of one lane's kind, proposed for keep or drop ----
     if (route === "found" && game && m === "PUT") { let body; try { body = await req.json(); } catch { return bad("Expected JSON"); }
       try { return json({ ok: true, ...(await proposeFound(game, body?.cats, body, "Claude (run from the page)")) }); } catch (e) { return bad(String(e.message || e)); } }
@@ -203,7 +209,7 @@ export default async (req) => {
     // ---- extracted data: tallies + readings for the Data tab (read-only here; Claude writes readings via MCP) ----
     if (route === "data" && game && m === "GET") {
       const [caps, plan, readings, ann] = await Promise.all([listCaptures(game), getPlan(game), getReadings(game), getAnnotations(game)]);
-      return json({ data: buildTally(game, caps, plan, readings, ann) });
+      return json({ data: buildTally(game, caps, plan, readings, ann, await getLanes(game)) });
     }
     // ---- record system ----
     if (route === "evidence" && game) {
@@ -215,7 +221,7 @@ export default async (req) => {
       if (m === "GET") {
         const recs = await listEvidence(game), upgraded = await isUpgraded(game);
         if (a === "tree") return json({ upgraded, tree: buildTree(game, recs, await getPlan(game)) });
-        if (a === "csv") return new Response(toCSV(recs), { headers: { "content-type": "text/csv; charset=utf-8", "cache-control": "no-store",
+        if (a === "csv") return new Response(toCSV(recs, await laneMapFor(game)), { headers: { "content-type": "text/csv; charset=utf-8", "cache-control": "no-store",
           "content-disposition": `attachment; filename="${game}_evidence_log.csv"` } });
         return json({ upgraded, count: recs.length, items: recs });
       }

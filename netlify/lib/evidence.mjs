@@ -151,8 +151,10 @@ const CSV_COLS = [["exhibit", "exhibit"], ["file_name", "file"], ["game", "game"
   ["protocol", "protocol"], ["capture_dtg", "dtg"], ["captured_at_utc", "capturedAt"], ["video_fingerprint", "videoFp"], ["source_file", "source"],
   ["sha256", "sha256"], ["width_px", "w"], ["height_px", "h"], ["bytes", "bytes"], ["ref", "ref"], ["moment_id", "momentId"], ["phase", "phase"], ["parent", "parent"], ["note", "note"], ["records", "records"]];
 const esc = (v) => { const s = v == null ? "" : String(v); return /[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
-export function toCSV(recs) {
-  return [CSV_COLS.map((c) => c[0]).join(","), ...recs.map((r) => CSV_COLS.map(([, k]) => esc(r[k])).join(","))].join("\r\n") + "\r\n";
+// laneByMoment (optional, {momentId: custom lane name}): adds a "custom_lane" column, only for games that have custom lanes
+export function toCSV(recs, laneByMoment) {
+  const cols = laneByMoment ? [...CSV_COLS, ["custom_lane", "__lane"]] : CSV_COLS;
+  return [cols.map((c) => c[0]).join(","), ...recs.map((r) => cols.map(([, k]) => esc(k === "__lane" ? (laneByMoment[r.momentId] || "") : r[k])).join(","))].join("\r\n") + "\r\n";
 }
 // Look a file up by its forensic name and return {rec, buf}.
 export async function getEvidenceFile(game, name) {
@@ -280,7 +282,7 @@ export async function saveReadings(game, rows, by, replace = false) {
   await store().setJSON(`readings/${game}`, { rows: out, savedAt: new Date().toISOString() });
   return out;
 }
-export function buildTally(game, caps, plan, readings, ann) {
+export function buildTally(game, caps, plan, readings, ann, lanes) {
   const live = caps.filter((c) => !c.recycled), count = (arr, f) => arr.reduce((o, x) => { const k = f(x); if (k != null && k !== "") o[k] = (o[k] || 0) + 1; return o; }, {});
   const ms = plan?.moments || [], ba = +(plan?.buildAfter ?? 30) || 30;
   const near = (t, tol = 1.5) => readings.reduce((best, r) => (Math.abs(r.t - t) <= tol && (!best || Math.abs(r.t - t) < Math.abs(best.t - t)) ? r : best), null);
@@ -300,6 +302,8 @@ export function buildTally(game, caps, plan, readings, ann) {
         byOwner: count(ms.filter((m) => m.category === "build"), (m) => (m.owner === "neighbour" ? "neighbour" : "me")) },
       captures: count(ms.filter((m) => m.category === "capture"), (m) => `${m.direction || "?"} ${m.what || "?"}`), sea: count(ms.filter((m) => m.category === "sea"), (m) => m.seaKind || "other") },
     verdicts: { good: notes.filter((n) => n.kind === "good").length, costly: notes.filter((n) => n.kind === "bad").length },
+    ...(lanes?.lanes?.length ? { lanes: lanes.lanes.map((l) => ({ id: l.id, name: l.name, trackable: l.trackable || null, moments: ms.filter((m) => m.lane === l.id).length,
+      kept: ms.filter((m) => m.lane === l.id && (m.approved || m.locked || m.by === "you")).length, shots: live.filter((c) => c.momentId && byId[c.momentId]?.lane === l.id).length })) } : {}),
     buildAfter: ba, builds, decisions, readings };
 }
 

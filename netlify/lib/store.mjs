@@ -192,13 +192,14 @@ export async function proposeFound(game, cats, body, by = "Claude") {
   const allowed = (Array.isArray(cats) ? cats : [cats]).filter((c) => FOUND_CATS.includes(c)); if (!allowed.length) throw new Error("Unknown lane");
   const list = Array.isArray(body?.moments) ? body.moments : []; if (!list.length) throw new Error("No moments in the answer");
   const idx = await getSkimIndex(game), dur = +idx?.duration || 0, plan = (await getPlan(game)) || { moments: [], status: "draft" };
-  const keep = (plan.moments || []).filter((m) => !(allowed.includes(m.category) && m.by === "claude" && !m.locked && !m.approved && !m.track));
+  const laneDoc = body?.lane ? await getLanes(game) : null, laneId = laneDoc?.lanes?.some((l) => l.id === slug(body.lane)) ? slug(body.lane) : null;
+  const keep = (plan.moments || []).filter((m) => !(laneId ? m.lane === laneId : allowed.includes(m.category) && !m.lane) || m.by !== "claude" || m.locked || m.approved || m.track);
   const used = new Set(keep.map((m) => m.id)), stamp = Date.now().toString(36), refs = {};
   const add = list.slice(0, 60).map((m, i) => {
     const t = +m?.t; if (!Number.isFinite(t) || t < 0 || (dur && t > dur + 1)) return null;
     const category = allowed.includes(m?.category) ? m.category : allowed.length === 1 ? allowed[0] : null; if (!category) return null;
     let id = ID_RE.test(m?.id || "") && !used.has(m.id) ? m.id : `fd_${stamp}_${i}`; used.add(id); if (m?.ref) refs[String(m.ref)] = id;
-    const o = { id, t: +t.toFixed(2), category, priority: [1, 2, 3, 4].includes(+m?.priority) ? +m.priority : 2, reason: clip(m?.reason, 200), by: "claude", proposed: true, _pw: m?.pairWith ? String(m.pairWith) : null };
+    const o = { id, t: +t.toFixed(2), category, priority: [1, 2, 3, 4].includes(+m?.priority) ? +m.priority : 2, reason: clip(m?.reason, 200), by: "claude", proposed: true, ...(laneId ? { lane: laneId } : {}), _pw: m?.pairWith ? String(m.pairWith) : null };
     if (Number.isFinite(+m?.x) && Number.isFinite(+m?.y) && m.x !== null && m.y !== null) { o.x = +nrm(m.x).toFixed(3); o.y = +nrm(m.y).toFixed(3); }
     if (["city", "port", "factory", "other"].includes(m?.buildType)) o.buildType = m.buildType;
     if (["me", "neighbour"].includes(m?.owner)) o.owner = m.owner;
@@ -211,3 +212,18 @@ export async function proposeFound(game, cats, body, by = "Claude") {
   await putJSON(`plan/${game}`, { ...plan, moments: [...keep, ...add].sort((a, b) => a.t - b.t), lastEditBy: by, search });
   return { proposed: add.length, otherMomentsKept: keep.length };
 }
+
+// ---------- Custom lanes: per-game extra Timeline rows made from what Claude found (accepted by Terrell, one by one) ----------
+export async function saveLanes(game, body) {
+  if (!body || typeof body !== "object") throw new Error("Expected {lanes:[...]}");
+  const seen = new Set(), lanes = (Array.isArray(body.lanes) ? body.lanes : []).slice(0, 30).map((l) => {
+    let id = slug(l?.id || l?.name); if (!id) return null; while (seen.has(id)) id += "_"; seen.add(id);
+    return { id, name: clip(l?.name || id, 40), sub: clip(l?.sub, 120), color: /^#[0-9a-f]{6}$/i.test(l?.color || "") ? l.color : "#9a9aa0", cat: FOUND_CATS.includes(l?.cat) ? l.cat : "check",
+      trackable: l?.trackable ? slug(l.trackable) : undefined, kind: ["number", "event", "state"].includes(l?.kind) ? l.kind : undefined, cue: l?.cue ? clip(l.cue, 200) : undefined }; }).filter((l) => l && l.name);
+  const dismissed = (Array.isArray(body.dismissed) ? body.dismissed : []).slice(0, 60).map(slug).filter(Boolean);
+  await putJSON(`lanes/${game}`, { lanes, dismissed }); return { lanes: lanes.length };
+}
+export async function getLanes(game) { const l = await getJSON(`lanes/${game}`); return l && Array.isArray(l.lanes) ? l : { lanes: [], dismissed: [] }; }
+// {momentId: custom lane name} for the CSV, or null when the game has no custom lanes
+export async function laneMapFor(game) { const l = await getLanes(game); if (!l.lanes.length) return null; const name = Object.fromEntries(l.lanes.map((x) => [x.id, x.name])), plan = await getPlan(game), out = {};
+  for (const m of plan?.moments || []) if (m.lane && name[m.lane]) out[m.id] = name[m.lane]; return out; }

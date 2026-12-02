@@ -6,7 +6,7 @@ import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js";
 import { z } from "zod";
 import { GAME_RE, ID_RE, keyOk, listGames, listCaptures, getImage, getAnnotations, saveAnnotations,
-  listItems, getItem, saveItem, getPlan, getProfile, getSkimIndex, putJSON, getBin, listKeys, savePlanMerged, getJSON, saveOrientation, getOrientation, getProfileProposal, saveTracking, getTracking, cleanReview, saveReviewDoc, getReview, proposeFound } from "../lib/store.mjs";
+  listItems, getItem, saveItem, getPlan, getProfile, getSkimIndex, putJSON, getBin, listKeys, savePlanMerged, getJSON, saveOrientation, getOrientation, getProfileProposal, saveTracking, getTracking, cleanReview, saveReviewDoc, getReview, proposeFound, getLanes, laneMapFor } from "../lib/store.mjs";
 import { listEvidence, toCSV, getEvidenceFile, upgradeGame, isUpgraded, sha256, buildTree, buildTally, getReadings, saveReadings, gameHistory } from "../lib/evidence.mjs";
 
 const text = (v) => ({ content: [{ type: "text", text: typeof v === "string" ? v : JSON.stringify(v, null, 1) }] });
@@ -168,6 +168,8 @@ function buildServer() {
     { game }, async ({ game: g }) => { const o = await getOrientation(g); const type = o?.gameType || (await getPlan(g))?.gameType || "roworld";
       return text({ orientation: o, pendingProfileAdditions: await getProfileProposal(type), hint: o ? undefined : "No orientation yet: read the skim and call save_orientation." }); });
 
+  server.tool("get_lanes", "Director's Cut: this game's custom Timeline lanes (rows Terrell accepted from what Claude found: id, name, what it tracks, the moment category its moments use). Pass a lane id as `lane` to propose_moments to fill one. Read-only.",
+    { game }, async ({ game: g }) => text(await getLanes(g)));
   // ---------- Review: a deeper look at what the baseline caught ----------
   server.tool("save_review",
     "Director's Cut REVIEW (after wave 1, the baseline): look at what the baseline pictures caught (get_timeline_picture, get_exhibits, get_crops, get_orientation) and save: a short summary; findings (per thing to track: what you can see in the baseline, what is missing, confidence); readings (numbers you could read off the pictures at a video time: troops, max, regen, gold, land, rank, atWar, note; leave out anything you could not read, never guess; they go to Terrell's Data); and windows (capture windows for wave 2 where more pictures would pay: from, to (video seconds), every (seconds), why). Terrell sees windows as a card and may add them to his Recipe; nothing is captured by this tool.",
@@ -199,9 +201,9 @@ function buildServer() {
         buildType: z.enum(["city", "port", "factory", "other"]).optional(), owner: z.enum(["me", "neighbour"]).optional(), ownerName: z.string().max(60).optional(),
         what: z.string().max(40).optional(), direction: z.enum(["gained", "lost"]).optional(), party: z.string().max(60).optional(),
         seaKind: z.enum(["warship", "landing", "trade arrival", "other"]).optional(), ref: z.string().max(40).optional(), pairWith: z.string().max(40).optional() })).max(200),
-      note: z.string().max(600).optional() },
-    async ({ game: g, category, moments, note }) => {
-      const r = await proposeFound(g, [category], { moments, note }, "Claude");
+      note: z.string().max(600).optional(), lane: z.string().max(40).optional().describe("A custom lane id from get_lanes: the moments go on that lane (category should be the lane's own)") },
+    async ({ game: g, category, moments, note, lane }) => {
+      const r = await proposeFound(g, [category], { moments, note, lane }, "Claude");
       return text({ ok: true, category, ...r });
     });
 
@@ -243,7 +245,7 @@ function buildServer() {
       if (kind) recs = recs.filter((r) => r.kind === kind);
       const head = up && !up.done ? `NOTE: numbering older items, ${up.remaining} still to go. Call again for the full log.\n` : "";
       if (format === "tree") return text({ note: head || undefined, ...buildTree(game, recs, await getPlan(game)) });
-      return text(format === "json" ? { note: head || undefined, count: recs.length, items: recs.map(({ key, records, ...r }) => r) } : head + toCSV(recs));
+      return text(format === "json" ? { note: head || undefined, count: recs.length, items: recs.map(({ key, records, ...r }) => r) } : head + toCSV(recs, await laneMapFor(game)));
     });
 
   server.tool("save_readings",
@@ -261,7 +263,7 @@ function buildServer() {
     "each decision with its outcome and the change in readings; and all readings. Read-only.",
     { game }, async ({ game }) => {
       const [caps, plan, readings, ann] = await Promise.all([listCaptures(game), getPlan(game), getReadings(game), getAnnotations(game)]);
-      return text(buildTally(game, caps, plan, readings, ann)); });
+      return text(buildTally(game, caps, plan, readings, ann, await getLanes(game))); });
 
   server.tool("get_all_games_data",
     "Director's Cut data: the cross-game rollup (same as the Data tab's 'All games totals'): per game shots kept/recycled, moments, builds, readings, good/costly verdicts, and totals. Read-only.",
