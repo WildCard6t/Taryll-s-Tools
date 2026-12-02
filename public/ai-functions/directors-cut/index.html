@@ -147,11 +147,13 @@ body.studio #studioBtn{background:var(--you);color:#1a1205;border-color:var(--yo
 .twinner{position:relative}
 .twhelp{font-size:12px}
 .tw .twband{position:absolute;left:0;background:#171c27;border-top:1px solid #1f2632}
-.tw .twband .lab{position:sticky;left:0;top:0;display:inline-block;height:100%;width:100px;z-index:3;background:#111520;border-right:1px solid var(--line);font:700 12px/1.2 var(--f-head);text-transform:uppercase;letter-spacing:.05em;color:var(--dim);padding:6px 8px}
+.tw .twband .lab{position:sticky;left:0;top:0;display:inline-block;height:100%;width:164px;overflow:hidden;z-index:3;background:#111520;border-right:1px solid var(--line);font:700 12px/1.2 var(--f-head);text-transform:uppercase;letter-spacing:.05em;color:var(--dim);padding:6px 8px}
 .tw .tick{position:absolute;border-left:1px solid #2a333d;font:700 13px/1 var(--f-ui);color:#e7ecf1;padding:4px 0 0 4px;white-space:nowrap;z-index:2}
 .tw .minor{position:absolute;border-left:1px solid #3a4350}
 .tw .run{position:absolute;border-radius:2px;opacity:.95}
 .tw .runlab{position:absolute;font:600 10px/1 var(--f-mono);transform:translateY(-100%);white-space:nowrap;pointer-events:none;opacity:.9}
+.tw .mk{position:absolute;padding:0;border:0;border-radius:2px;cursor:zoom-in}
+.tw .mk:hover{outline:2px solid #fff}
 .tw .miss{position:absolute;width:3px;margin-left:-1.5px;background:#c8394a;z-index:2}
 .tw .stitch{position:absolute;width:0;border-left:2px solid #ff9628;z-index:5;pointer-events:none}
 .tw .stitch span{position:absolute;top:2px;left:4px;font:700 11px var(--f-ui);color:#ff9628;background:#111520;padding:0 3px}
@@ -1990,7 +1992,8 @@ new MutationObserver(()=>{ $("#rcpBar").style.width=$("#capBar").style.width; })
 // exported picture, so Terrell and Claude see the same thing. Deep zoom: small copies when small, original file when big.
 const TW={pps:1, fit:1, max:50, caps:[], tree:null, urls:new Map(), io:null, dt:10, sweepDt:10};
 const RUN_COLS=["#4f8dff","#2fbf71","#ffba30","#e8597a","#a6d45a","#b07cff","#40d6ff","#ff9628"];
-const BANDS=[["Sweep",["sweep"]],["Change",["change"]],["Moments",["decision","outcome","threat","opportunity","check","build","capture","sea"]],["Yours",["request","manual"]],["Stitch",["stitch"]]];
+// fixed lanes, fixed order: the lane says WHY a picture was taken (same order as the evidence-timeline PDF)
+const BANDS=[["Sweep",["sweep"]],["Change",["change"]],["Decision · Outcome",["decision","outcome"]],["Threat · Opportunity · Gauge",["threat","opportunity","check"]],["Build",["build"]],["Capture · Sea",["capture","sea"]],["Your requests · Manual",["request","manual"]],["Stitch",["stitch"]]];
 async function openTimeline(){
   if(!online){ showKey(true); return; }
   if(!st.gid){ openGames(); toast("Pick a game, then open the Timeline."); return; }
@@ -2000,7 +2003,7 @@ async function openTimeline(){
   const med=arr=>{ const g=arr.slice(1).map((t,i)=>t-arr[i]).filter(x=>x>0).sort((a,b)=>a-b); return g[Math.floor(g.length/2)]||5; };
   TW.dt=med(TW.caps.map(c=>c.t)); TW.sweepDt=med(TW.caps.filter(c=>(c.reasons||[]).includes("sweep")).map(c=>c.t));
   TW.dur=Math.max(st.dur||0, st.skim?.duration||0, ...TW.caps.map(c=>c.t), 1);
-  const vw=$("#twScroll").clientWidth-120; TW.fit=vw/TW.dur; TW.max=Math.max(TW.fit*2,(vw*0.9)/TW.dt); TW.pps=TW.fit; $("#twZoom").value=0;
+  const vw=$("#twScroll").clientWidth-190; TW.fit=vw/TW.dur; TW.max=Math.max(TW.fit*2,(vw*0.9)/TW.dt); TW.pps=TW.fit; $("#twZoom").value=0;
   const runs=new Set(TW.caps.map(c=>c.run).filter(Boolean)).size;
   $("#twInfo").textContent=`${TW.caps.length} pictures · ${fmt(TW.dur)} · ${runs} run${runs===1?"":"s"} · ${(st.binned||[]).length} in the bin (not shown)`;
   renderTwLegend(); renderTw();
@@ -2011,7 +2014,7 @@ function renderTwLegend(){ const lg=$("#twLegend"); lg.textContent="";
   add("#8b97a4","Skim sheet (30 frames)"); add("#ff9628","Stitch (run resumed)"); add("#c8394a","Missing sweep (time never taken)"); add("#4f8dff","Runs (one bar per run)"); }
 // layout in "content" pixels: everything the view and the export draw
 function layoutTw(pps,opt={}){
-  const L=110, X=t=>L+t*pps, W=Math.ceil(X(TW.dur)+30), out=[]; let y=0;
+  const L=170, X=t=>L+t*pps, W=Math.ceil(X(TW.dur)+30), out=[]; let y=0;
   const thumbH=Math.round(Math.max(opt.minH||22, Math.min(opt.maxH||420, pps*TW.dt*0.92*9/16))), thumbW=Math.round(thumbH*16/9);
   // ruler
   out.push({k:"band",y,h:30,label:""}); const steps=[1,2,5,10,15,30,60,120,300]; const step=steps.find(s=>s*pps>=90)||600;
@@ -2028,9 +2031,11 @@ function layoutTw(pps,opt={}){
   for(const [label,cats] of BANDS){
     // a shot taken for a sweep AND a change sits in the Sweep band (it is that sweep); Change holds change-only shots
     const isSweep=c=>(c.reasons||[]).includes("sweep");
-    const caps=TW.caps.filter(c=>label==="Sweep"?isSweep(c):label==="Change"?(catOf(c)==="change"&&!isSweep(c)):cats.includes(catOf(c))); if(!caps.length && label!=="Sweep" && label!=="Change") continue;
+    const caps=TW.caps.filter(c=>label==="Sweep"?isSweep(c):label==="Change"?(catOf(c)==="change"&&!isSweep(c)):cats.includes(catOf(c)));   // every lane shows, empty or not
     const lanes=[]; const boxes=[];
-    for(const c of caps){ const x=X(c.t)-thumbW/2; let li=lanes.findIndex(e=>e<=x); if(li<0){ if(lanes.length<(label==="Sweep"?1:3)){ lanes.push(-1e9); li=lanes.length-1; } else li=lanes.indexOf(Math.min(...lanes)); } lanes[li]=x+thumbW+2; boxes.push([c,x,li]); }
+    const marks=thumbW<(opt.markBelow??0);   // too small for pictures: coloured marks in the lane instead
+    // within a lane, a picture only drops to the second sub-row when it would overlap the previous one
+    for(const c of caps){ const x=X(c.t)-(marks?3:thumbW/2); let li=lanes.findIndex(e=>e<=x); if(li<0){ if(lanes.length<2){ lanes.push(-1e9); li=lanes.length-1; } else li=lanes.indexOf(Math.min(...lanes)); } lanes[li]=x+(marks?6:thumbW+2); boxes.push([c,x,li]); }
     const nl=Math.max(1,lanes.length), bh=nl*(thumbH+16)+10; out.push({k:"band",y,h:bh,label});
     for(const [c,x,li] of boxes) out.push({k:"thumb",x:Math.max(L,x),y:y+6+li*(thumbH+16),w:thumbW,h:thumbH,cap:c,col:CAT[catOf(c)]?.c||"#888",text:c.seq?"#"+String(c.seq).padStart(4,"0"):c.clock});
     if(label==="Sweep" && TW.sweepDt>0){ const sw=caps.map(c=>c.t), have=t=>sw.some(s=>Math.abs(s-t)<TW.sweepDt*0.4);
@@ -2046,13 +2051,13 @@ function layoutTw(pps,opt={}){
   return {W,H:y+6,items:out,L,thumbW,thumbH};
 }
 function setTwZoom(pps, anchorX){
-  const sc=$("#twScroll"), ax=anchorX??sc.clientWidth/2, tAt=(sc.scrollLeft+ax-110)/TW.pps;
-  TW.pps=Math.min(TW.max,Math.max(TW.fit,pps)); $("#twZoom").value=Math.round(1000*Math.log(TW.pps/TW.fit)/Math.log(TW.max/TW.fit||2)); renderTw(); sc.scrollLeft=Math.max(0,tAt*TW.pps+110-ax);
+  const sc=$("#twScroll"), ax=anchorX??sc.clientWidth/2, tAt=(sc.scrollLeft+ax-170)/TW.pps;
+  TW.pps=Math.min(TW.max,Math.max(TW.fit,pps)); $("#twZoom").value=Math.round(1000*Math.log(TW.pps/TW.fit)/Math.log(TW.max/TW.fit||2)); renderTw(); sc.scrollLeft=Math.max(0,tAt*TW.pps+170-ax);
 }
 function renderTw(){
   const sc=$("#twScroll"), inner=$("#twInner"); inner.textContent=""; TW.io?.disconnect();
   for(const u of TW.urls.values()) URL.revokeObjectURL(u); TW.urls.clear();
-  const lay=layoutTw(TW.pps,{maxH:Math.max(120,sc.clientHeight-170)}); inner.style.width=lay.W+"px"; inner.style.height=lay.H+"px";
+  const lay=layoutTw(TW.pps,{maxH:Math.max(120,sc.clientHeight-170),markBelow:40}); inner.style.width=lay.W+"px"; inner.style.height=lay.H+"px";
   TW.io=new IntersectionObserver(ents=>{ for(const e of ents) twLoad(e.target,e.isIntersecting); },{root:sc,rootMargin:"400px"});
   const pos=(d,b)=>{ d.style.left=b.x+"px"; d.style.top=b.y+"px"; if(b.w!=null) d.style.width=b.w+"px"; if(b.h!=null) d.style.height=b.h+"px"; };
   for(const b of lay.items){
@@ -2061,6 +2066,7 @@ function renderTw(){
     else if(b.k==="minor"){ const d=el("div","minor"); pos(d,{x:b.x,y:b.y,h:b.h}); inner.append(d); }
     else if(b.k==="run"){ const d=el("div","run"); pos(d,b); d.style.background=b.col; d.title=b.text; inner.append(d);
       if(b.w>60){ const s=el("div","runlab",b.text); s.style.left=b.x+"px"; s.style.top=(b.y-1)+"px"; s.style.color=b.col; inner.append(s); } }
+    else if(b.k==="mark"){ const d=el("button","mk"); pos(d,{x:b.x-3,y:b.y,w:6,h:b.h}); d.style.background=b.col; d.title=`${b.cap.file||b.cap.id}\n${b.cap.clock} · ${(b.cap.reasons||[]).join(", ")}`; d.onclick=()=>openViewer(TW.caps.indexOf(b.cap)); inner.append(d); }
     else if(b.k==="missing"){ const d=el("div","miss"); pos(d,{x:b.x,y:b.y,h:b.h}); d.title=b.text; inner.append(d); }
     else if(b.k==="stitch"){ const d=el("div","stitch"); pos(d,{x:b.x,y:b.y,h:b.h}); d.title=b.text; d.append(el("span",null,"stitch")); inner.append(d); }
     else if(b.k==="thumb"){ const c=b.cap, i=TW.caps.indexOf(c), d=el("button","shot"); pos(d,{x:b.x,y:b.y,w:b.w,h:b.h}); d.style.borderColor=b.col; d.dataset.id=c.id; d.dataset.w=b.w;
@@ -2101,11 +2107,12 @@ async function exportTimelinePicture(){
     ...sheets.map(b=>async()=>{ const r=await api(`skimimg/${encodeURIComponent(st.gid)}/${b.n}`); const u=URL.createObjectURL(await r.blob()); imgs.set(b,await loadImg(u)); URL.revokeObjectURL(u); })];
   let next=0; await Promise.all([1,2,3,4].map(async()=>{ while(next<work.length){ const f=work[next++]; try{ await f(); }catch{} done++; if(done%10===0) $("#twInfo").textContent=`Drawing the picture… ${done}/${work.length}`; } }));
   for(const b of lay.items){
-    if(b.k==="band"){ c.fillStyle="#171c27"; c.fillRect(0,b.y,lay.W,b.h); if(b.label){ c.fillStyle="#8b97a4"; c.font="700 13px Barlow, sans-serif"; c.textBaseline="middle"; c.fillText(b.label,8,b.y+b.h/2); } }
+    if(b.k==="band"){ c.fillStyle="#171c27"; c.fillRect(0,b.y,lay.W,b.h); if(b.label){ c.fillStyle="#8b97a4"; c.font="700 12px Barlow, sans-serif"; c.textBaseline="middle"; c.fillText(b.label,8,b.y+Math.min(14,b.h/2)); } }
     else if(b.k==="tick"){ c.fillStyle="#2a333d"; c.fillRect(b.x,b.y,1,b.h); c.fillStyle="#e7ecf1"; c.font="700 13px Barlow, sans-serif"; c.textBaseline="top"; c.fillText(b.text,b.x+3,b.y+3); }
     else if(b.k==="minor"){ c.fillStyle="#3a4350"; c.fillRect(b.x,b.y,1,b.h); }
     else if(b.k==="run"){ c.fillStyle=b.col; c.fillRect(b.x,b.y,b.w,b.h); }
     else if(b.k==="missing"){ c.fillStyle="#c8394a"; c.fillRect(b.x-1.5,b.y,3,b.h); }
+    else if(b.k==="mark"){ c.fillStyle=b.col; c.fillRect(b.x-3,b.y,6,b.h); }
     else if(b.k==="thumb"||b.k==="sheet"){ const im=imgs.get(b); if(im) c.drawImage(im,b.x,b.y,b.w,b.h); else { c.fillStyle="#000"; c.fillRect(b.x,b.y,b.w,b.h); }
       c.strokeStyle=b.k==="sheet"?"#8b97a4":b.col; c.lineWidth=1.5; c.strokeRect(b.x+.5,b.y+.5,b.w-1,b.h-1);
       if(b.w>=48||b.k==="sheet"){ c.fillStyle="#8b97a4"; c.font="500 10px JetBrains Mono, monospace"; c.textBaseline="top"; c.fillText(b.text,b.x+2,b.y+b.h+2); } }
