@@ -142,6 +142,12 @@ export default async (req) => {
       if (m === "GET") return json({ proposal: (await getJSON(`proposal/${game}`)) || null });
       if (m === "DELETE") { await putJSON(`proposal/${game}`, { dismissed: true }); return json({ ok: true }); }
     }
+    // ---- the Timeline window drawn as one picture, for Claude: POST/GET /api/timelinepic/:game ----
+    if (route === "timelinepic" && game) {
+      if (m === "POST") { const form = await req.formData(), img = form.get("picture"); if (!(img instanceof Blob) || img.size > 5.5e6) return bad("Bad picture");
+        await putBin(`timelinepic/${game}.jpg`, img); await putJSON(`timelinepic/${game}.meta`, { bytes: img.size }); return json({ ok: true }); }
+      if (m === "GET") { const buf = await getBin(`timelinepic/${game}.jpg`); return buf ? new Response(buf, { headers: { "content-type": "image/jpeg", "cache-control": "no-store" } }) : bad("Not found", 404); }
+    }
     // ---- named capture recipes (Studio): GET /api/presets, PUT /api/presets/:name ----
     if (route === "presets") {
       if (m === "GET" && !game) { const keys = await listKeys("presets/"); return json({ presets: (await Promise.all(keys.map((k) => getJSON(k)))).filter(Boolean) }); }

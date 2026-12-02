@@ -219,6 +219,14 @@ function buildServer() {
     "whether it has a skim, the source video file name, last activity, and the last run's verdict and how far it got. Start here to find a game. Read-only.",
     {}, async () => text({ games: await gameHistory() }));
 
+  server.tool("get_timeline_picture",
+    "Director's Cut: the game's evidence timeline as one picture, exactly as Terrell sees it in the Timeline window (header, runs as coloured bars, bands of thumbnails " +
+    "for sweep / change / moments / yours / stitch, skim sheets, red marks where a sweep is missing, orange stitch lines where a run resumed, legend). " +
+    "It exists once Terrell presses 'Export picture' in the Timeline window; ask him to if it's missing or stale. Use it to grasp coverage at a glance, then get_exhibits for detail. Read-only.",
+    { game }, async ({ game: g }) => { const buf = await getBin(`timelinepic/${g}.jpg`);
+      if (!buf) return text("No timeline picture yet. Ask Terrell to open the Timeline window and press Export picture.");
+      return { content: [{ type: "text", text: `${g} evidence timeline` }, { type: "image", data: b64(buf), mimeType: "image/jpeg" }] }; });
+
   server.tool("propose_recipe",
     "Director's Cut Studio: send Terrell a proposed capture recipe for a game. Read his 'track' list first (get_recipes with game), plus get_skim, get_profile and get_game_data. " +
     "You fill in the blanks: WHEN to shoot (windows: from/to/every in video seconds, with a why) and WHAT to read or crop (reads: fields to read like troops/max/regen/gold/land/atWar/rank or events; regions: profile region ids to crop). " +
