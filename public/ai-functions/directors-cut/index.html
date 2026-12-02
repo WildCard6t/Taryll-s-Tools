@@ -325,6 +325,36 @@ body{padding-top:var(--sbh)}
 .tw,.room{top:var(--sbh)!important}
 .tw .twtabs{display:none}
 .viewer{z-index:50}
+/* ---- Import (video page, left side) in the Timeline look: charcoal panels, mint accent, quiet type ---- */
+body{font-family:"Barlow",system-ui,sans-serif}
+.top{align-items:center;background:#1e1e21;border:1px solid #2c2c30;border-radius:6px;padding:7px 12px;gap:6px 12px}
+.top .back,.top h1{display:none}
+.top .chip{background:#151517;border-color:#2c2c30;color:#727278;font-weight:500}
+.top .chip b{color:#d4d4d8}
+.top select{background:#151517;border:1px solid #2c2c30;border-radius:5px;padding:3px 6px;color:#d4d4d8;font:500 13px "Barlow",sans-serif}
+.top .keybox input{background:#151517;border:1px solid #2c2c30;border-radius:5px;padding:4px 8px}
+#status{font-size:12.5px;color:#727278}
+.stage .btn,.top .btn{background:#1e1e21;border-color:#2c2c30;color:#d4d4d8;font:500 13.5px "Barlow",sans-serif;border-radius:5px}
+.stage .btn:hover,.top .btn:hover{border-color:#68b394;color:#fff}
+.stage .btn.primary,.top .btn.primary{background:#68b394;border-color:#68b394;color:#0f1512;font-weight:600}
+.stage .btn.primary:hover{background:#7cc4a6}
+.stage .btn.cyan{background:#1e1e21;border-color:#2c2c30;color:#d4d4d8}
+.drop{background:#151517;border:1px dashed #3a3a40;border-radius:6px;padding:26px 24px;gap:12px}
+.drop:hover,.drop.hot{border-color:#68b394;background:#16191a}
+.drop .dk{font:600 11px "Barlow",sans-serif;text-transform:uppercase;letter-spacing:.1em;color:#68b394}
+.drop h2{font:600 21px/1.2 "Barlow",sans-serif;text-transform:none;letter-spacing:0;color:#e2e2e6}
+.drop ol{color:#8a8a90;font-size:14px;gap:6px} .drop ol b{color:#d4d4d8;font-weight:600}
+.drop code{background:#1e1e21;border:1px solid #2c2c30;border-radius:3px;padding:0 4px;font:12.5px "JetBrains Mono",monospace;color:#d9b36c}
+.stillbar{background:#151517;border:1px solid #2c2c30;border-left:3px solid #68b394;border-radius:6px}
+.stillbar span{color:#8a8a90} .stillbar b{color:#e2e2e6}
+.screen{border-color:#2c2c30;border-radius:4px}
+.transport{background:#1e1e21;border:1px solid #2c2c30;border-radius:6px;padding:6px 8px}
+.tc{font:500 14px/1 "JetBrains Mono",monospace;color:#68b394}
+.seg{border-color:#2c2c30}
+.seg button{background:#151517;color:#727278;font:500 13px "Barlow",sans-serif}
+.seg button[aria-pressed="true"],.seg button[data-mode="hood"][aria-pressed="true"]{background:#262629;color:#e2e2e6;box-shadow:inset 0 -2px 0 #68b394}
+.tlwrap{background:#151517;border-color:#2c2c30}
+.tlbar{color:#727278} .tlbar b{color:#a8a8ae;font-weight:600} .tlbar input[type=range]{accent-color:#68b394}
 @media (max-width:700px){.sbar .s2{padding-left:14px}.sbar .what{display:none}}
 </style>
 </head><body>
@@ -355,16 +385,15 @@ body{padding-top:var(--sbh)}
   </aside>
   <section class="stage">
     <label class="drop" id="drop">
-      <h2>Open a game recording</h2>
+      <div class="dk">Step 1 of 5 · Import</div>
+      <h2>Bring in a game recording</h2>
       <ol>
-        <li><b>Pick an MP4 from your PC.</b> It plays here in your browser and is never uploaded, so file size doesn't matter.</li>
-        <li><b>Run capture protocol v1.</b> The page grabs screenshots at set rules and files them under the game's folder (G02, G03…) for Claude to read.</li>
-        <li><b>Direct Claude in Chat.</b> Ask it to track something and it turns that into extra capture times.</li>
-        <li><b>Watch with the overlay</b> (Coach or Under the hood) and record it out as a video.</li>
+        <li><b>Choose an MP4 from your PC</b>, or drag it from File Explorer onto this page. It plays here in your browser and is never uploaded, so size doesn't matter.</li>
+        <li><b>Name decides the game.</b> A file called <code>G04_…mp4</code> files everything under G04. The same video is recognised again later.</li>
+        <li><b>Next: Parse.</b> Run the protocol or ask Claude for moments; what it finds lands on the Timeline (Manage).</li>
       </ol>
-      <div class="row"><span class="btn primary">Choose video…</span><span class="empty">or drag the file from File Explorer onto this page. Name it like <code>G02_…mp4</code> to set the folder.</span></div>
+      <div class="row"><span class="btn primary">Choose video…</span><button type="button" class="btn" id="dropGames">Pick a saved game</button><button type="button" class="btn" id="dropRoom">Open the evidence room</button></div>
       <div class="warn" id="pickWarn" hidden></div>
-      <div class="row"><button type="button" class="btn cyan" id="dropRoom">Open the evidence room</button><button type="button" class="btn" id="dropGames">Pick a saved game</button></div>
       <input type="file" id="file" accept="video/*" hidden>
     </label>
 
