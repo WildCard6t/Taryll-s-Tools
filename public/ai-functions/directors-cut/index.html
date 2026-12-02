@@ -196,6 +196,8 @@ body.dragging::after{content:"Drop the video to open it";position:fixed;inset:10
       <div class="progress"><div id="skimBar"></div></div>
       <h3>3 · Moments <span id="planStatus"></span></h3>
       <div class="empty" id="planHint">Then ask Claude: <i>"plan G02 in Director's Cut"</i>. It identifies the game, reads the skim and your brief, and places the significant moments here. You can add, move, lock or delete any of them.</div>
+      <textarea id="claudePrompt" readonly aria-label="Prompt to paste into Claude" style="min-height:92px;font-size:13px;color:var(--dim)"></textarea>
+      <div class="row"><button class="btn cyan" id="copyPrompt">Copy prompt for Claude</button><span class="empty">Paste it into a Claude chat that has the throw.tools connector.</span></div>
       <div id="claudeNote"></div>
       <div class="row"><select id="newCat" aria-label="Category for a new moment"></select><button class="btn" id="addMoment" disabled>Add moment at playhead</button></div>
       <div class="moms" id="momList"></div>
@@ -938,7 +940,15 @@ function savePlanDoc(){
   },600);
 }
 $("#saveBrief").onclick=()=>{ if(!st.gid){ toast("Load a video first."); return; } st.plan=st.plan||{moments:[],status:"draft"};
-  st.plan.brief=$("#brief").value.trim(); const gt=$("#gtype").value.trim(); if(gt && !/^[A-Za-z0-9_-]+$/.test(gt)){ toast("Game type: letters, digits, - and _ only."); return; } st.plan.gameType=gt; savePlanDoc(); toast("Brief saved for Claude."); };
+  const own=$("#brief").value.trim(); st.plan.brief=own||DEFAULT_BRIEF; const gt=$("#gtype").value.trim(); if(gt && !/^[A-Za-z0-9_-]+$/.test(gt)){ toast("Game type: letters, digits, - and _ only."); return; } st.plan.gameType=gt; savePlanDoc();
+  toast(own?"Brief saved for Claude.":"No brief typed, so the default brief was saved for Claude."); };
+// If nothing is typed, these defaults are used, so a request to Claude always works.
+const DEFAULT_BRIEF="Find the significant moments: my decisions (clicks, attacks, builds) and their outcomes, threats, opportunities, captures and sea activity. At each decision report troops, max and +/s, and say whether it was a good or costly call and what I should have done instead.";
+const DEFAULT_ASK="Look over this game and tell me the 3 moments I should study first, with their times and why. Add capture windows around them.";
+$("#brief").placeholder=DEFAULT_BRIEF+"\n\n(Used if you leave this empty. Type your own goal to replace it.)";
+$("#ask").placeholder=DEFAULT_ASK+" (Used if you leave this empty.)";
+// Make sure Claude always finds a brief: save the default before the skim if none was saved.
+function ensureBrief(){ if(!st.gid) return; st.plan=st.plan||{moments:[],status:"draft"}; if(!(st.plan.brief||"").trim()){ st.plan.brief=$("#brief").value.trim()||DEFAULT_BRIEF; savePlanDoc(); } }
 $("#addMoment").onclick=()=>{ if(!st.gid) return; st.plan=st.plan||{moments:[],status:"draft"};
   const m={id:"u"+Date.now().toString(36), t:+vid.currentTime.toFixed(2), category:$("#newCat").value, priority:2, reason:"", by:"you", locked:true};
   st.plan.moments.push(m); st.plan.moments.sort((a,b)=>a.t-b.t); st.sel=m.id; savePlanDoc(); renderPlan(); draw();
@@ -1001,7 +1011,21 @@ function drawPlanCallouts(c,W,H,t,s){
     else label(c,10*s,(46+k*34)*s,q.text,{size:Math.round(14*s),accent:q.col,alpha:q.a,maxw:420*s,pad:Math.round(7*s)});
   });
 }
+// Ready-made prompt for Claude, filled with this game's folder, type and brief
+function renderPrompt(){
+  const g=st.gid||"G02", gt=st.plan?.gameType||$("#gtype").value.trim()||"roworld", brief=($("#brief").value||st.plan?.brief||DEFAULT_BRIEF).trim();
+  $("#claudePrompt").value=`Plan ${g} in Director's Cut (throw.tools). Read my brief, the skim (get_skim) and the ${gt} profile, then place the significant moments with save_plan: `+
+    `decision, outcome, threat, opportunity, check, build (with buildType, owner and the spot), capture (what, gained or lost, from or to whom) and sea (kind). `+
+    `Give each a priority and a one-line reason, link decisions to outcomes, and mark stretches you couldn't judge as blind spots. Leave it as a draft for me to approve.`+
+    (brief?`\nMy brief: ${brief}`:"");
+}
+$("#copyPrompt").onclick=async()=>{ renderPrompt(); const t=$("#claudePrompt").value;
+  try{ await navigator.clipboard.writeText(t); toast("Prompt copied. Paste it into Claude."); }catch{ $("#claudePrompt").select(); toast("Press Ctrl+C to copy the selected prompt."); } };
+$("#gtype").addEventListener("input",()=>renderPrompt());
+$("#brief").addEventListener("input",()=>{ if(st.plan) st.plan.brief=$("#brief").value; renderPrompt(); });
+renderPrompt();
 function renderPlan(){
+  renderPrompt();
   const box=$("#momList"); box.textContent=""; const plan=st.plan||{moments:[]};
   const ms=plan.moments||[], done=new Set(st.caps.map(c=>c.momentId).filter(Boolean));
   $("#planStatus").textContent = ms.length ? `(${ms.length} · ${plan.status||"draft"})` : "";
@@ -1076,7 +1100,7 @@ $("#buildAfter").onchange=e=>{ const v=Math.round(+e.target.value); if(!(v>=1&&v
 $("#runSkim").onclick=async()=>{
   if(!needVideo()) return;
   if(!online){ showKey(true); return; } if(st.skimming) return;
-  st.skimming=true; $("#runSkim").disabled=true; await st.upgradeP;
+  st.skimming=true; $("#runSkim").disabled=true; ensureBrief(); await st.upgradeP;
   const per=30, cols=6, rows=5, cw=320, ch=180, n=Math.ceil(st.dur), sheets=Math.ceil(n/per);
   const sheet=document.createElement("canvas"); sheet.width=cols*cw; sheet.height=rows*ch; const sc=sheet.getContext("2d");
   const idx={fps:1, perSheet:per, cols, rows, cell:[cw,ch], sheets, duration:+st.dur.toFixed(2), times:[], diffs:[]};
@@ -1318,7 +1342,7 @@ function renderMsgs(){
   box.scrollTop=box.scrollHeight;
 }
 $("#send").onclick=async()=>{
-  const text=$("#ask").value.trim(); if(!text) return;
+  const text=$("#ask").value.trim()||DEFAULT_ASK;
   if(!st.dur){ toast("Load a video first, so requests are filed under the right game."); return; }
   if(!online){ showKey(true); return; }
   const t=vid.currentTime; $("#send").disabled=true;
