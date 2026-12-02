@@ -137,6 +137,15 @@ export default async (req) => {
       let done = 0; for (const id of ids) if (await setRecycled(game, id, !body.restore)) done++;
       return json({ ok: true, done });
     }
+    // ---- game stages ("seasons"): GET / PUT (approve or edit) / DELETE (dismiss) /api/stages/:game ----
+    if (route === "stages" && game) {
+      if (m === "GET") return json({ stages: (await getJSON(`stages/${game}`)) || null });
+      if (m === "PUT") { const body = await req.json(); if (!Array.isArray(body?.stages) || body.stages.length > 30) return bad("Expected {stages:[...]}");
+        const cur = (await getJSON(`stages/${game}`)) || {};
+        await putJSON(`stages/${game}`, { ...cur, stages: body.stages, status: body.status === "approved" ? "approved" : cur.status || "proposed", approvedBy: body.status === "approved" ? "Terrell" : cur.approvedBy });
+        return json({ ok: true }); }
+      if (m === "DELETE") { await putJSON(`stages/${game}`, { stages: [], status: "dismissed" }); return json({ ok: true }); }
+    }
     // ---- Claude's proposed recipe for a game (Studio): GET / DELETE /api/proposal/:game ----
     if (route === "proposal" && game) {
       if (m === "GET") return json({ proposal: (await getJSON(`proposal/${game}`)) || null });

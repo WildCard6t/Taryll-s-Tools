@@ -219,8 +219,23 @@ function buildServer() {
     "whether it has a skim, the source video file name, last activity, and the last run's verdict and how far it got. Start here to find a game. Read-only.",
     {}, async () => text({ games: await gameHistory() }));
 
+  server.tool("propose_stages",
+    "Director's Cut: propose the STAGES of a game (Terrell calls them seasons), each with the unique moment it is reached. Base them on evidence, never invent: " +
+    "read get_skim sheets, the HUD clock ('TIME LEFT mm:ss / 40:00' in Roworld maps video time to game time), get_game_data readings and the timeline picture. " +
+    "For Roworld typical stages are Opening (spawn and first expansion), Expansion/economy, Conflict (first sustained war or attacks), Late game/endgame (few players left, or elimination), " +
+    "but use what the footage shows. Each stage: name, t (video seconds when it starts), clock (game clock then, if visible), exhibit (forensic file name or exhibit id that shows the moment), why (the evidence). " +
+    "They appear as a dashed proposal on Terrell's Timeline until he approves. Replaces any earlier proposal.",
+    { game, stages: z.array(z.object({ name: z.string().max(40), t: z.number().min(0), clock: z.string().max(12).optional(), exhibit: z.string().max(120).optional(),
+        why: z.string().max(300), color: z.string().regex(/^#[0-9a-fA-F]{6}$/).optional() })).min(1).max(12), note: z.string().max(800).optional() },
+    async ({ game: g, stages, note }) => { await putJSON(`stages/${g}`, { stages: stages.sort((a, b) => a.t - b.t).map((s) => ({ ...s, by: "Claude" })), status: "proposed", note: note || "", proposedAt: new Date().toISOString() });
+      return text({ ok: true, stages: stages.length, hint: "Tell Terrell to open the Timeline and approve the stages." }); });
+
+  server.tool("get_stages",
+    "Director's Cut: a game's stages (seasons): name, start video time t, game clock, evidence exhibit, why, who set it, and status (proposed / approved / dismissed). Read-only.",
+    { game }, async ({ game: g }) => text((await getJSON(`stages/${g}`)) || { none: true, hint: "No stages yet. Propose them with propose_stages." }));
+
   server.tool("get_timeline_picture",
-    "Director's Cut: the game's evidence timeline as one picture, exactly as Terrell sees it in the Timeline window (header, runs as coloured bars, bands of thumbnails " +
+    "Director's Cut: the game's evidence timeline as one picture, exactly as Terrell sees it in the Timeline window (header, game stages band, runs as coloured bars, bands of thumbnails " +
     "for sweep / change / moments / yours / stitch, skim sheets, red marks where a sweep is missing, orange stitch lines where a run resumed, legend). " +
     "It exists once Terrell presses 'Export picture' in the Timeline window; ask him to if it's missing or stale. Use it to grasp coverage at a glance, then get_exhibits for detail. Read-only.",
     { game }, async ({ game: g }) => { const buf = await getBin(`timelinepic/${g}.jpg`);

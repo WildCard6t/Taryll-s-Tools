@@ -31,7 +31,7 @@ button{cursor:pointer}
 .chip{font:600 12px/1 var(--f-mono);padding:5px 8px;border-radius:4px;background:var(--panel2);border:1px solid var(--line);color:var(--dim)}
 .chip b{color:var(--fg);font-weight:600}
 #status{margin-left:auto;color:var(--dim);font-size:13px}
-.bay{display:grid;grid-template-columns:minmax(0,1fr) 360px;gap:14px;align-items:start}
+.bay{display:grid;grid-template-columns:minmax(0,1fr) 400px;gap:14px;align-items:start}
 @media (max-width:960px){.bay{grid-template-columns:minmax(0,1fr)}}
 .stage{min-width:0;display:flex;flex-direction:column;gap:10px}
 .screen{position:relative;background:#000;border:1px solid var(--line);border-radius:6px;overflow:hidden;margin-inline:auto;max-width:100%}
@@ -66,7 +66,7 @@ button{cursor:pointer}
 .tabs button[aria-selected="true"]{color:var(--fg);box-shadow:inset 0 -2px 0 var(--you)}
 .pane{padding:14px;overflow:auto;display:grid;gap:12px;align-content:start;min-height:0}
 .pane h3{font:700 14px/1 var(--f-head);text-transform:uppercase;letter-spacing:.06em;color:var(--dim);margin:4px 0 0}
-.proto{font:12.5px/1.55 var(--f-mono);background:var(--panel2);border:1px solid var(--line);border-radius:5px;padding:10px 12px;color:var(--dim)}
+.proto{font:13px/1.6 var(--f-ui);background:var(--panel2);border:1px solid var(--line);border-radius:5px;padding:10px 12px;color:var(--dim)}
 .proto b{color:var(--fg);font-weight:600}
 .progress{height:8px;background:var(--panel2);border-radius:4px;overflow:hidden}
 .progress div{height:100%;width:0;background:var(--claude);transition:width .2s}
@@ -123,7 +123,7 @@ button{cursor:pointer}
 .gcard .st{font:600 12px/1.3 var(--f-mono)}
 .gcard.add{place-items:center;min-height:180px;border-style:dashed;font:700 18px var(--f-head);text-transform:uppercase;color:var(--you)}
 .side{display:none}
-body.studio .bay{grid-template-columns:220px minmax(0,1fr) 380px}
+body.studio .bay{grid-template-columns:220px minmax(0,1fr) 400px}
 body.studio .side{display:flex;flex-direction:column;gap:8px;background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:10px;max-height:calc(100vh - 80px);overflow:auto}
 body.studio #tl{height:340px}
 body.studio #studioBtn{background:var(--you);color:#1a1205;border-color:var(--you)}
@@ -152,12 +152,21 @@ body.studio #studioBtn{background:var(--you);color:#1a1205;border-color:var(--yo
 .tw .minor{position:absolute;border-left:1px solid #3a4350}
 .tw .run{position:absolute;border-radius:2px;opacity:.95}
 .tw .runlab{position:absolute;font:600 10px/1 var(--f-mono);transform:translateY(-100%);white-space:nowrap;pointer-events:none;opacity:.9}
+.tw .stg{position:absolute;border-radius:3px;color:#0d1014;padding:2px 6px;overflow:hidden;white-space:nowrap;display:flex;gap:8px;align-items:center;font-size:12px}
+.tw .stg b{font:700 13px var(--f-head);text-transform:uppercase;letter-spacing:.03em} .tw .stg span{font:600 11px var(--f-mono)}
+.tw .stg.prop{opacity:.6;outline:2px dashed #fff;outline-offset:-2px}
 .tw .mk{position:absolute;padding:0;border:0;border-radius:2px;cursor:zoom-in}
 .tw .mk:hover{outline:2px solid #fff}
+.tw .binm{position:absolute;width:3px;margin-left:-1.5px;background:repeating-linear-gradient(180deg,#6c7887 0 4px,transparent 4px 7px);z-index:2}
 .tw .miss{position:absolute;width:3px;margin-left:-1.5px;background:#c8394a;z-index:2}
 .tw .stitch{position:absolute;width:0;border-left:2px solid #ff9628;z-index:5;pointer-events:none}
 .tw .stitch span{position:absolute;top:2px;left:4px;font:700 11px var(--f-ui);color:#ff9628;background:#111520;padding:0 3px}
-.tw .shot{position:absolute;padding:0;border:1.5px solid;border-radius:2px;background:#000;overflow:hidden;cursor:zoom-in;z-index:1}
+.tw .shot{position:absolute;padding:0;border:1.5px solid;border-radius:2px;background:#000;overflow:hidden;cursor:zoom-in;z-index:1;box-shadow:0 0 0 1px #000,0 0 0 2.5px rgba(255,255,255,.55)}
+.tw .pin{position:absolute;width:0;border-left:1px solid rgba(255,255,255,.14);pointer-events:none;z-index:0}
+.tw .pin.hot{border-left:1.5px solid #fff;z-index:7}
+.tw .pinhead{position:absolute;width:0;height:0;margin-left:-5px;margin-top:-6px;border:5px solid transparent;border-top:6px solid rgba(255,255,255,.8);pointer-events:none;z-index:2}
+.tw .pinhead.hot{border-top-color:#ffba30}
+.tw .rulerhot{position:absolute;top:2px;transform:translateX(-50%);background:#ffba30;color:#0d1014;font:700 11px/1 var(--f-mono);padding:4px 6px;border-radius:3px;z-index:8;pointer-events:none}
 .tw .shot img,.tw .sheet img{width:100%;height:100%;object-fit:cover;display:block}
 .tw .shot:hover{z-index:6;outline:2px solid #fff}
 .tw .sheet{position:absolute;border:1px solid #8b97a4;background:#000;overflow:hidden}
@@ -216,8 +225,10 @@ input[type=text],input[type=number],select{background:var(--panel2);border:1px s
 .pop{position:absolute;z-index:5;background:var(--panel);border:1px solid var(--you);border-radius:6px;padding:10px;display:grid;gap:8px;width:min(300px,90%)}
 .toast{position:fixed;left:50%;bottom:calc(20px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);background:var(--panel2);border:1px solid var(--line);padding:9px 14px;border-radius:6px;font-size:14px;z-index:20;max-width:90vw}
 .warn{color:var(--p2);font-size:13px}
-.proto input.pv{width:44px;font:600 12.5px/1.2 var(--f-mono);color:var(--fg);background:var(--panel);border:1px solid var(--line);border-radius:4px;padding:1px 4px;text-align:center;cursor:ns-resize}
-.proto input.pv.wide{width:56px}
+.pgrid{display:grid;grid-template-columns:1fr auto;gap:6px 12px;align-items:center;margin:2px 0 8px;font:500 13.5px/1.3 var(--f-ui);color:var(--fg)}
+.pgrid span:nth-child(odd){color:var(--dim)}
+.proto input.pv{width:72px;height:28px;font:600 14px/1.2 var(--f-mono);color:var(--fg);background:var(--panel);border:1px solid var(--line);border-radius:4px;padding:1px 4px;text-align:center;cursor:ns-resize}
+.proto input.pv.wide{width:80px}
 .proto input.pv:focus{cursor:text;border-color:var(--claude)}
 .proto input.pv.changed{border-color:var(--you);color:var(--you)}
 .proto .pvhint{display:block;margin-top:6px;color:var(--dim)}
@@ -341,7 +352,14 @@ body.dragging::after{content:"Drop the video to open it";position:fixed;inset:10
       <h3>Saved recipes</h3>
       <div class="row"><select id="rcpPick" aria-label="Saved recipes"><option value="">Load a saved recipe…</option></select><input type="text" id="rcpName" placeholder="name, e.g. roworld-standard" size="16"><button class="btn" id="rcpSave">Save recipe</button></div>
       <h3>Baseline</h3>
-      <div class="proto" id="rcpProto">Sweep every <input class="pv" data-k="sweep" aria-label="Sweep interval, seconds"> s · check change every <input class="pv" data-k="step" aria-label="Change check interval, seconds"> s · threshold <input class="pv" data-k="diff" aria-label="Change threshold"> · gap <input class="pv" data-k="gap" aria-label="Minimum gap, seconds"> s<br>JPEG <input class="pv" data-k="q" aria-label="JPEG quality"> % · up to <input class="pv wide" data-k="maxW" aria-label="Maximum width"> px wide</div>
+      <div class="proto" id="rcpProto"><div class="pgrid">
+          <span>Sweep: one shot every</span><span><input class="pv" data-k="sweep" aria-label="Sweep interval, seconds"> s</span>
+          <span>Check for change every</span><span><input class="pv" data-k="step" aria-label="Change check interval, seconds"> s</span>
+          <span>Change threshold (0–255)</span><span><input class="pv" data-k="diff" aria-label="Change threshold, 0 to 255"></span>
+          <span>Min. gap between change shots</span><span><input class="pv" data-k="gap" aria-label="Minimum gap between change shots, seconds"> s</span>
+          <span>JPEG quality</span><span><input class="pv" data-k="q" aria-label="JPEG quality, percent"> %</span>
+          <span>Max width</span><span><input class="pv wide" data-k="maxW" aria-label="Maximum width, pixels"> px</span>
+        </div></div>
       <h3>Capture windows</h3>
       <div class="empty">Extra shots in a stretch of the video, e.g. every 1 s through a fight. They appear on the "Yours" track.</div>
       <div id="rcpWins" class="moms"></div>
@@ -355,11 +373,17 @@ body.dragging::after{content:"Drop the video to open it";position:fixed;inset:10
 
     <div class="pane" data-pane="cap" hidden>      <h3>Baseline protocol v2</h3>
       <div class="proto">
-        <b>Sweep</b> one shot every <input class="pv" data-k="sweep" aria-label="Sweep interval, seconds"> s, plus the first and last frame<br>
-        <b>Change</b> checks every <input class="pv" data-k="step" aria-label="Change check interval, seconds"> s and takes a shot when the screen changes by ≥ <input class="pv" data-k="diff" aria-label="Change threshold, 0 to 255"> (0–255 scale), at least <input class="pv" data-k="gap" aria-label="Minimum gap between change shots, seconds"> s apart<br>
+        <div class="pgrid">
+          <span>Sweep: one shot every</span><span><input class="pv" data-k="sweep" aria-label="Sweep interval, seconds"> s</span>
+          <span>Check for change every</span><span><input class="pv" data-k="step" aria-label="Change check interval, seconds"> s</span>
+          <span>Change threshold (0–255)</span><span><input class="pv" data-k="diff" aria-label="Change threshold, 0 to 255"></span>
+          <span>Min. gap between change shots</span><span><input class="pv" data-k="gap" aria-label="Minimum gap between change shots, seconds"> s</span>
+          <span>JPEG quality</span><span><input class="pv" data-k="q" aria-label="JPEG quality, percent"> %</span>
+          <span>Max width</span><span><input class="pv wide" data-k="maxW" aria-label="Maximum width, pixels"> px</span>
+        </div>        <b>Sweep</b> also takes the first and last frame. <b>Change</b> shoots when the screen differs by at least the threshold.<br>
         <b>Requests</b> adds the windows you or Claude asked for in Chat<br>
         <b>Moments</b> are captured from the Plan tab, after you approve them<br>
-        <b>Format</b> JPEG at <input class="pv" data-k="q" aria-label="JPEG quality, percent">%, full resolution (up to <input class="pv wide" data-k="maxW" aria-label="Maximum width, pixels"> px wide)<br>
+        <b>Format</b> JPEG, full resolution up to the max width above.<br>
         Each shot is tagged with its time, why it was taken and the protocol version, including any changed settings. A rerun skips times already captured.<br>
         <span class="pvhint">Click a value to type, or hover and scroll to nudge it. <button type="button" class="btn" id="protoReset" style="padding:2px 8px;font-size:12px">Reset to defaults</button></span>
       </div>
@@ -447,6 +471,7 @@ body.dragging::after{content:"Drop the video to open it";position:fixed;inset:10
     </span>
   </div>
   <div class="twlegend" id="twLegend"></div>
+  <div class="row" id="twStageBar" style="gap:8px;font-size:13px"></div>
   <div class="twscroll" id="twScroll" tabindex="0" aria-label="Timeline: scroll sideways, Ctrl + wheel or pinch to zoom, click a picture to open it full screen">
     <div class="twinner" id="twInner"></div>
   </div>
@@ -1826,7 +1851,7 @@ const RF=[["troops","Troops"],["max","Max"],["regen","+/s"],["gold","Gold"],["la
 let lastData=null;
 async function loadData(){
   if(!st.gid){ $("#dataBox").replaceChildren(el("div","empty","Open a game first.")); return; } if(!online){ showKey(true); return; }
-  try{ lastData=(await api(`data/${encodeURIComponent(st.gid)}`)).data; renderData(lastData); }catch(e){ $("#dataBox").replaceChildren(el("div","warn","Couldn't load the data: "+e.message)); }
+  try{ lastData=(await api(`data/${encodeURIComponent(st.gid)}`)).data; try{ lastData.stages=(await api(`stages/${encodeURIComponent(st.gid)}`)).stages; }catch{} renderData(lastData); }catch(e){ $("#dataBox").replaceChildren(el("div","warn","Couldn't load the data: "+e.message)); }
 }
 const chips=(obj,lab=k=>k)=>{ const d=el("div","tally"); const ks=Object.keys(obj||{}); if(!ks.length) d.append(el("span","empty","none")); for(const k of ks){ const s=el("span"); s.append(lab(k)+" ",el("b",null,String(obj[k]))); d.append(s); } return d; };
 const fmtVals=v=>v?RF.filter(([k])=>v[k]!=null).map(([k,l])=>`${l} ${typeof v[k]==="boolean"?(v[k]?"yes":"no"):v[k]}`).join(" · ")||"—":"—";
@@ -1835,6 +1860,8 @@ function deltaCell(ch){ const td=el("td"); if(!ch||!Object.keys(ch).length){ td.
 function table(heads,rows){ const t=el("table","dt"), h=el("tr"); heads.forEach(x=>h.append(el("th",null,x))); t.append(h); rows.forEach(r=>t.append(r)); return t; }
 function renderData(d){
   const box=$("#dataBox"); box.textContent=""; const L=k=>CAT[k]?.label||k;
+  const sg=d.stages; if(sg?.stages?.length && sg.status!=="dismissed"){ box.append(el("h3",null,`Stages · ${sg.status==="approved"?"approved":"proposed by Claude"}`));
+    box.append(table(["From","Stage","Game clock","Evidence"],sg.stages.map((s,i)=>{ const tr=el("tr"); const end=sg.stages[i+1]?.t; tr.append(el("td",null,`${fmt(s.t)}${end!=null?"–"+fmt(end):""}`),el("td",null,s.name),el("td",null,s.clock||""),el("td",null,s.exhibit||"")); tr.title=s.why||""; tr.style.cursor="pointer"; tr.onclick=()=>{ vid.currentTime=s.t; vid.pause(); draw(); }; return tr; }))); }
   box.append(el("h3",null,`Shots · ${d.shots.kept} kept, ${d.shots.recycled} in the bin`), chips(d.shots.byCategory,L), chips(d.shots.byPlacedBy));
   box.append(el("h3",null,`Moments · ${d.moments.total}`), chips(d.moments.byCategory,L));
   box.append(el("h3",null,"Builds by type and owner"), chips(d.moments.builds.byType,k=>`${BUILD_LETTER[k]||"O"} ${k}`), chips(d.moments.builds.byOwner));
@@ -1993,6 +2020,7 @@ new MutationObserver(()=>{ $("#rcpBar").style.width=$("#capBar").style.width; })
 const TW={pps:1, fit:1, max:50, caps:[], tree:null, urls:new Map(), io:null, dt:10, sweepDt:10};
 const RUN_COLS=["#4f8dff","#2fbf71","#ffba30","#e8597a","#a6d45a","#b07cff","#40d6ff","#ff9628"];
 // fixed lanes, fixed order: the lane says WHY a picture was taken (same order as the evidence-timeline PDF)
+const STAGE_COLS=["#4f8dff","#2fbf71","#ff9628","#e8597a","#b07cff","#e8c547"];
 const BANDS=[["Sweep",["sweep"]],["Change",["change"]],["Decision · Outcome",["decision","outcome"]],["Threat · Opportunity · Gauge",["threat","opportunity","check"]],["Build",["build"]],["Capture · Sea",["capture","sea"]],["Your requests · Manual",["request","manual"]],["Stitch",["stitch"]]];
 async function openTimeline(){
   if(!online){ showKey(true); return; }
@@ -2000,10 +2028,13 @@ async function openTimeline(){
   $("#tw").hidden=false; document.body.style.overflow="hidden"; $("#twGid").textContent=st.gid;
   TW.caps=st.caps.filter(c=>!c.recycled).slice().sort((a,b)=>a.t-b.t);
   try{ await st.upgradeP; TW.tree=(await api(`evidence/${encodeURIComponent(st.gid)}/tree`)).tree; }catch{ TW.tree=null; }
+  try{ TW.stages=(await api(`stages/${encodeURIComponent(st.gid)}`)).stages; }catch{ TW.stages=null; } renderStageBar();
   const med=arr=>{ const g=arr.slice(1).map((t,i)=>t-arr[i]).filter(x=>x>0).sort((a,b)=>a-b); return g[Math.floor(g.length/2)]||5; };
   TW.dt=med(TW.caps.map(c=>c.t)); TW.sweepDt=med(TW.caps.filter(c=>(c.reasons||[]).includes("sweep")).map(c=>c.t));
   TW.dur=Math.max(st.dur||0, st.skim?.duration||0, ...TW.caps.map(c=>c.t), 1);
-  const vw=$("#twScroll").clientWidth-190; TW.fit=vw/TW.dur; TW.max=Math.max(TW.fit*2,(vw*0.9)/TW.dt); TW.pps=TW.fit; $("#twZoom").value=0;
+  const vw=$("#twScroll").clientWidth-190; TW.fit=vw/TW.dur; TW.max=Math.max(TW.fit*2,(vw*0.9)/TW.dt);
+  TW.pps=Math.min(TW.max,Math.max(TW.fit,110/(TW.dt*0.92)));   // start where pictures are readable; Fit shows the whole game as marks
+  $("#twZoom").value=Math.round(1000*Math.log(TW.pps/TW.fit)/Math.log(TW.max/TW.fit||2));
   const runs=new Set(TW.caps.map(c=>c.run).filter(Boolean)).size;
   $("#twInfo").textContent=`${TW.caps.length} pictures · ${fmt(TW.dur)} · ${runs} run${runs===1?"":"s"} · ${(st.binned||[]).length} in the bin (not shown)`;
   renderTwLegend(); renderTw();
@@ -2011,7 +2042,7 @@ async function openTimeline(){
 function renderTwLegend(){ const lg=$("#twLegend"); lg.textContent="";
   const add=(c,l)=>{ const s=el("span"); const i=el("i"); i.style.background=c; s.append(i,l); lg.append(s); };
   add(CAT.sweep.c,`Sweep (every ${TW.sweepDt.toFixed(0)} s)`); add(CAT.change.c,"Screen change"); add("#ffba30","Moments (decision, build…)"); add("#f5f7fa","Yours (requests, manual)");
-  add("#8b97a4","Skim sheet (30 frames)"); add("#ff9628","Stitch (run resumed)"); add("#c8394a","Missing sweep (time never taken)"); add("#4f8dff","Runs (one bar per run)"); }
+  add("#8b97a4","Skim sheet (30 frames)"); add("#ff9628","Stitch (run resumed)"); add("#c8394a","Missing sweep (never taken)"); add("#6c7887","Sweep in the bin (recycled)"); add("#4f8dff","Runs (one bar per run)"); }
 // layout in "content" pixels: everything the view and the export draw
 function layoutTw(pps,opt={}){
   const L=170, X=t=>L+t*pps, W=Math.ceil(X(TW.dur)+30), out=[]; let y=0;
@@ -2021,12 +2052,19 @@ function layoutTw(pps,opt={}){
   for(let t=0;t<=TW.dur+0.01;t+=step) out.push({k:"tick",x:X(t),y,h:30,text:fmt(t).replace(/\.0$/,"").replace(/^0(\d:)/,"$1")});
   for(let t=0;t<=TW.dur;t+=step/ (step>=60?6:5)) out.push({k:"minor",x:X(t),y:y+22,h:8});
   y+=38;
+  // game stages ("seasons"): one bar per stage from the moment it is reached to the next stage; empty until proposed and approved
+  const sg=TW.stages, liveSg=sg&&sg.status!=="dismissed"&&sg.stages?.length;
+  out.push({k:"band",y,h:34,label:"Stages"});
+  if(liveSg) sg.stages.forEach((s,i)=>{ const a=s.t, b=sg.stages[i+1]?.t??TW.dur; out.push({k:"stage",x:X(a),y:y+4,w:Math.max(4,(b-a)*pps-2),h:26,col:s.color||STAGE_COLS[i%STAGE_COLS.length],
+    name:s.name, sub:`${fmt(a).replace(/\.0$/,"")}${s.clock?" · clock "+s.clock:""}`, why:s.why||"", ex:s.exhibit||"", proposed:sg.status!=="approved"}); });
+  else out.push({k:"stagesEmpty",x:L+8,y:y+4,h:26,text:"No stages yet. Press “Ask Claude to propose stages” above."});
+  y+=42;
   // runs: one thin bar per run, stacked, from its first to its last picture
   const runs={}; for(const c of TW.caps){ const r=c.run||"(earlier, no run label)"; (runs[r]??=[]).push(c.t); }
-  const rl=Object.entries(runs).sort((a,b)=>Math.min(...a[1])-Math.min(...b[1])); const rh=Math.max(6,Math.min(10,Math.round(thumbH/6)));
-  out.push({k:"band",y,h:rl.length*(rh+3)+10,label:"Runs"});
-  rl.forEach(([r,tt],i)=>out.push({k:"run",x:X(Math.min(...tt)),y:y+5+i*(rh+3),w:Math.max(4,(Math.max(...tt)-Math.min(...tt))*pps),h:rh,col:/resumed/.test(r)?"#ff9628":RUN_COLS[i%RUN_COLS.length],text:`${r} · ${tt.length}`}));
-  y+=rl.length*(rh+3)+16;
+  const rl=Object.entries(runs).sort((a,b)=>Math.min(...a[1])-Math.min(...b[1])); const rh=7, rrow=rh+16;   // one row per run: label above its bar, never overlapping
+  out.push({k:"band",y,h:rl.length*rrow+8,label:"Runs"});
+  rl.forEach(([r,tt],i)=>out.push({k:"run",x:X(Math.min(...tt)),y:y+16+i*rrow,w:Math.max(4,(Math.max(...tt)-Math.min(...tt))*pps),h:rh,col:/resumed/.test(r)?"#ff9628":RUN_COLS[i%RUN_COLS.length],text:`${r.replace(/ \d{4}-(\d\d)-(\d\d) /," $2/$1 ")} · ${tt.length} pictures`}));
+  y+=rl.length*rrow+14;
   // picture bands
   for(const [label,cats] of BANDS){
     // a shot taken for a sweep AND a change sits in the Sweep band (it is that sweep); Change holds change-only shots
@@ -2036,10 +2074,12 @@ function layoutTw(pps,opt={}){
     const marks=thumbW<(opt.markBelow??0);   // too small for pictures: coloured marks in the lane instead
     // within a lane, a picture only drops to the second sub-row when it would overlap the previous one
     for(const c of caps){ const x=X(c.t)-(marks?3:thumbW/2); let li=lanes.findIndex(e=>e<=x); if(li<0){ if(lanes.length<2){ lanes.push(-1e9); li=lanes.length-1; } else li=lanes.indexOf(Math.min(...lanes)); } lanes[li]=x+(marks?6:thumbW+2); boxes.push([c,x,li]); }
-    const nl=Math.max(1,lanes.length), bh=nl*(thumbH+16)+10; out.push({k:"band",y,h:bh,label});
-    for(const [c,x,li] of boxes) out.push({k:"thumb",x:Math.max(L,x),y:y+6+li*(thumbH+16),w:thumbW,h:thumbH,cap:c,col:CAT[catOf(c)]?.c||"#888",text:c.seq?"#"+String(c.seq).padStart(4,"0"):c.clock});
-    if(label==="Sweep" && TW.sweepDt>0){ const sw=caps.map(c=>c.t), have=t=>sw.some(s=>Math.abs(s-t)<TW.sweepDt*0.4);
-      for(let t=0;t<TW.dur-0.5;t+=TW.sweepDt) if(!have(t)) out.push({k:"missing",x:X(t),y:y+3,h:bh-6,text:`no sweep at ${fmt(t)}`}); }
+    const rowH=marks?16:thumbH+16, nl=Math.max(1,lanes.length), bh=caps.length?nl*rowH+10:24; /* empty lanes stay thin */ out.push({k:"band",y,h:bh,label:label+(caps.length?` (${caps.length})`:" (none)")});
+    if(marks){ for(const [c,x,li] of boxes) out.push({k:"mark",x:X(c.t),y:y+6+li*rowH,h:12,cap:c,col:CAT[catOf(c)]?.c||"#888"}); }
+    else for(const [c,x,li] of boxes) out.push({k:"thumb",x:Math.max(L,x),y:y+6+li*(thumbH+16),w:thumbW,h:thumbH,cap:c,col:CAT[catOf(c)]?.c||"#888",text:c.seq?"#"+String(c.seq).padStart(4,"0"):c.clock});
+    if(label==="Sweep" && TW.sweepDt>0 && caps.length>=2){ const sw=caps.map(c=>c.t), have=t=>sw.some(s=>Math.abs(s-t)<TW.sweepDt*0.4);
+      const binT=(st.binned||[]).map(c=>c.t), inBin=t=>binT.some(s=>Math.abs(s-t)<TW.sweepDt*0.4);
+      for(let t=0;t<TW.dur-0.5;t+=TW.sweepDt) if(!have(t)) out.push(inBin(t)?{k:"binned",x:X(t),y:y+3,h:bh-6,text:`sweep at ${fmt(t)} is in the bin (recycled, restorable)`}:{k:"missing",x:X(t),y:y+3,h:bh-6,text:`no sweep at ${fmt(t)} (never taken)`}); }
     y+=bh+8;
   }
   // skim contact sheets at their time spans
@@ -2057,7 +2097,7 @@ function setTwZoom(pps, anchorX){
 function renderTw(){
   const sc=$("#twScroll"), inner=$("#twInner"); inner.textContent=""; TW.io?.disconnect();
   for(const u of TW.urls.values()) URL.revokeObjectURL(u); TW.urls.clear();
-  const lay=layoutTw(TW.pps,{maxH:Math.max(120,sc.clientHeight-170),markBelow:40}); inner.style.width=lay.W+"px"; inner.style.height=lay.H+"px";
+  const lay=layoutTw(TW.pps,{maxH:Math.max(120,sc.clientHeight-170),markBelow:64}); inner.style.width=lay.W+"px"; inner.style.height=lay.H+"px";
   TW.io=new IntersectionObserver(ents=>{ for(const e of ents) twLoad(e.target,e.isIntersecting); },{root:sc,rootMargin:"400px"});
   const pos=(d,b)=>{ d.style.left=b.x+"px"; d.style.top=b.y+"px"; if(b.w!=null) d.style.width=b.w+"px"; if(b.h!=null) d.style.height=b.h+"px"; };
   for(const b of lay.items){
@@ -2065,17 +2105,29 @@ function renderTw(){
     else if(b.k==="tick"){ const d=el("div","tick",b.text); pos(d,{x:b.x,y:b.y,h:b.h}); inner.append(d); }
     else if(b.k==="minor"){ const d=el("div","minor"); pos(d,{x:b.x,y:b.y,h:b.h}); inner.append(d); }
     else if(b.k==="run"){ const d=el("div","run"); pos(d,b); d.style.background=b.col; d.title=b.text; inner.append(d);
-      if(b.w>60){ const s=el("div","runlab",b.text); s.style.left=b.x+"px"; s.style.top=(b.y-1)+"px"; s.style.color=b.col; inner.append(s); } }
+      { const s=el("div","runlab",b.text); s.style.left=b.x+"px"; s.style.top=(b.y-2)+"px"; s.style.color=b.col; inner.append(s); } }
+    else if(b.k==="stage"){ const d=el("div","stg"+(b.proposed?" prop":"")); pos(d,b); d.style.background=b.col; d.title=`${b.name}: from ${b.sub}${b.why?"\n"+b.why:""}${b.ex?"\nEvidence: "+b.ex:""}${b.proposed?"\n(proposed by Claude, not yet approved)":""}`;
+      d.append(el("b",null,b.name),el("span",null,b.sub)); inner.append(d); }
+    else if(b.k==="stagesEmpty"){ const d=el("div","num",b.text); d.style.left=b.x+"px"; d.style.top=(b.y+7)+"px"; d.style.fontSize="12px"; inner.append(d); }
     else if(b.k==="mark"){ const d=el("button","mk"); pos(d,{x:b.x-3,y:b.y,w:6,h:b.h}); d.style.background=b.col; d.title=`${b.cap.file||b.cap.id}\n${b.cap.clock} · ${(b.cap.reasons||[]).join(", ")}`; d.onclick=()=>openViewer(TW.caps.indexOf(b.cap)); inner.append(d); }
+    else if(b.k==="binned"){ const d=el("div","binm"); pos(d,{x:b.x,y:b.y,h:b.h}); d.title=b.text; inner.append(d); }
     else if(b.k==="missing"){ const d=el("div","miss"); pos(d,{x:b.x,y:b.y,h:b.h}); d.title=b.text; inner.append(d); }
     else if(b.k==="stitch"){ const d=el("div","stitch"); pos(d,{x:b.x,y:b.y,h:b.h}); d.title=b.text; d.append(el("span",null,"stitch")); inner.append(d); }
-    else if(b.k==="thumb"){ const c=b.cap, i=TW.caps.indexOf(c), d=el("button","shot"); pos(d,{x:b.x,y:b.y,w:b.w,h:b.h}); d.style.borderColor=b.col; d.dataset.id=c.id; d.dataset.w=b.w;
+    else if(b.k==="thumb"){ const c=b.cap, i=TW.caps.indexOf(c), d=el("button","shot");
+      // pin: a thin line from the ruler down to the picture at its exact video time, with an arrowhead on the picture
+      const px=10+0, tx=lay.L+c.t*TW.pps, pin=el("div","pin"); pin.style.left=tx+"px"; pin.style.top="30px"; pin.style.height=Math.max(0,b.y-30)+"px";
+      const head=el("div","pinhead"); head.style.left=tx+"px"; head.style.top=(b.y-1)+"px"; inner.append(pin,head);
+      d.addEventListener("mouseenter",()=>{ pin.classList.add("hot"); head.classList.add("hot"); twHoverTime(tx,c.t); });
+      d.addEventListener("mouseleave",()=>{ pin.classList.remove("hot"); head.classList.remove("hot"); twHoverTime(null); }); pos(d,{x:b.x,y:b.y,w:b.w,h:b.h}); d.style.borderColor=b.col; d.dataset.id=c.id; d.dataset.w=b.w;
       d.title=`${c.file||c.id}\n${c.clock} · ${(c.reasons||[]).join(", ")}${c.run?"\n"+c.run:""}`; d.append(el("img")); d.onclick=()=>openViewer(i); inner.append(d); TW.io.observe(d);
       if(b.w>=48){ const t=el("div","num",b.text); t.style.left=b.x+"px"; t.style.top=(b.y+b.h+1)+"px"; inner.append(t); } }
-    else if(b.k==="sheet"){ const d=el("div","sheet"); pos(d,b); d.dataset.sheet=b.n; d.title=b.text; d.append(el("img")); inner.append(d); TW.io.observe(d);
+    else if(b.k==="sheet"){ { const pin=el("div","pin"); pin.style.left=b.x+"px"; pin.style.top="30px"; pin.style.height=Math.max(0,b.y-30)+"px"; inner.append(pin); }
+      const d=el("div","sheet"); pos(d,b); d.dataset.sheet=b.n; d.title=b.text; d.append(el("img")); inner.append(d); TW.io.observe(d);
       const t=el("div","num",b.text); t.style.left=b.x+"px"; t.style.top=(b.y+b.h+2)+"px"; inner.append(t); }
   }
 }
+function twHoverTime(x,t){ let m=document.querySelector("#twInner .rulerhot"); if(x==null){ m?.remove(); return; }
+  if(!m){ m=el("div","rulerhot"); $("#twInner").append(m); } m.style.left=x+"px"; m.textContent=fmt(t); }
 // level of detail: small copy when the picture is small, the original file once it is big on screen; PC folder first (free), else the site
 async function twSrc(c,wantFull){
   if(wantFull && c.file){ try{ const h=await pcRoot(); if(h && (await h.queryPermission({mode:"readwrite"}))==="granted"){
@@ -2112,14 +2164,19 @@ async function exportTimelinePicture(){
     else if(b.k==="minor"){ c.fillStyle="#3a4350"; c.fillRect(b.x,b.y,1,b.h); }
     else if(b.k==="run"){ c.fillStyle=b.col; c.fillRect(b.x,b.y,b.w,b.h); }
     else if(b.k==="missing"){ c.fillStyle="#c8394a"; c.fillRect(b.x-1.5,b.y,3,b.h); }
+    else if(b.k==="binned"){ c.fillStyle="#6c7887"; c.fillRect(b.x-1.5,b.y,3,b.h); }
     else if(b.k==="mark"){ c.fillStyle=b.col; c.fillRect(b.x-3,b.y,6,b.h); }
-    else if(b.k==="thumb"||b.k==="sheet"){ const im=imgs.get(b); if(im) c.drawImage(im,b.x,b.y,b.w,b.h); else { c.fillStyle="#000"; c.fillRect(b.x,b.y,b.w,b.h); }
+    else if(b.k==="stage"){ c.globalAlpha=b.proposed?.55:1; c.fillStyle=b.col; c.fillRect(b.x,b.y,b.w,b.h); c.globalAlpha=1; c.fillStyle="#0d1014"; c.font="700 13px Barlow, sans-serif"; c.textBaseline="middle";
+      c.save(); c.beginPath(); c.rect(b.x,b.y,b.w,b.h); c.clip(); c.fillText(`${b.name}${b.proposed?" (proposed)":""}  ${b.sub}`,b.x+6,b.y+b.h/2); c.restore(); }
+    else if(b.k==="stagesEmpty"){ c.fillStyle="#8b97a4"; c.font="500 12px Barlow, sans-serif"; c.textBaseline="top"; c.fillText("No stages yet",b.x,b.y+7); }
+    else if(b.k==="thumb"||b.k==="sheet"){ { const tx=b.k==="thumb"?lay.L+b.cap.t*pps:b.x; c.fillStyle="rgba(255,255,255,.16)"; c.fillRect(tx-.5,30,1,b.y-30); c.fillStyle="rgba(255,255,255,.85)"; c.beginPath(); c.moveTo(tx-4,b.y-5); c.lineTo(tx+4,b.y-5); c.lineTo(tx,b.y+1); c.fill(); }
+      const im=imgs.get(b); if(im) c.drawImage(im,b.x,b.y,b.w,b.h); else { c.fillStyle="#000"; c.fillRect(b.x,b.y,b.w,b.h); }
       c.strokeStyle=b.k==="sheet"?"#8b97a4":b.col; c.lineWidth=1.5; c.strokeRect(b.x+.5,b.y+.5,b.w-1,b.h-1);
       if(b.w>=48||b.k==="sheet"){ c.fillStyle="#8b97a4"; c.font="500 10px JetBrains Mono, monospace"; c.textBaseline="top"; c.fillText(b.text,b.x+2,b.y+b.h+2); } }
   }
   for(const b of lay.items.filter(x=>x.k==="stitch")){ c.fillStyle="#ff9628"; c.fillRect(b.x-1,b.y,2,b.h); c.font="700 11px Barlow, sans-serif"; c.textBaseline="top"; c.fillText("stitch "+b.text.replace("stitch ",""),b.x+4,b.y+2); }
   c.restore();
-  const leg=[[CAT.sweep.c,"Sweep"],[CAT.change.c,"Screen change"],["#ffba30","Moments"],["#f5f7fa","Yours"],["#8b97a4","Skim sheet"],["#ff9628","Stitch (run resumed)"],["#c8394a","Missing sweep"]];
+  const leg=[["#6c7887","Sweep in the bin"],[CAT.sweep.c,"Sweep"],[CAT.change.c,"Screen change"],["#ffba30","Moments"],["#f5f7fa","Yours"],["#8b97a4","Skim sheet"],["#ff9628","Stitch (run resumed)"],["#c8394a","Missing sweep"]];
   let lx=18; const ly=head+lay.H+18; c.font="500 13px Barlow, sans-serif"; c.textBaseline="middle"; for(const [col,l] of leg){ c.fillStyle=col; c.fillRect(lx,ly-6,12,12); c.fillStyle="#e7ecf1"; c.fillText(l,lx+18,ly); lx+=c.measureText(l).width+48; }
   const blob=await new Promise(r=>cv.toBlob(r,"image/png")); saveBlob(blob,`${st.gid}_timeline.png`);
   try{ const jb=await new Promise(r=>cv.toBlob(r,"image/jpeg",0.85)); const fd=new FormData(); fd.set("picture",jb,"timeline.jpg"); await api(`timelinepic/${encodeURIComponent(st.gid)}`,{method:"POST",body:fd}); toast("Saved to your Downloads, and to the site so Claude can look at it."); }
@@ -2137,6 +2194,21 @@ $("#twScroll").addEventListener("wheel",e=>{ if(e.ctrlKey||e.metaKey){ e.prevent
 addEventListener("resize",()=>{ if(!$("#tw").hidden) renderTw(); });
 
 
+// ---------- game stages ("seasons"): Claude proposes from the evidence, Terrell approves; never invented ----------
+function renderStageBar(){
+  const bar=$("#twStageBar"); bar.textContent=""; const sg=TW.stages, has=sg&&sg.status!=="dismissed"&&sg.stages?.length;
+  bar.append(el("b",null,"Stages:"), el("span","empty",!has?"none yet.":sg.status==="approved"?`${sg.stages.length} approved.`:`${sg.stages.length} proposed by Claude, waiting for you.`));
+  const ask=el("button","btn","Ask Claude to propose stages"); ask.onclick=async()=>{
+    const txt=`Propose the stages (seasons) of ${st.gid} in Director's Cut (throw.tools). Use get_skim, get_timeline_picture, get_game_data and the HUD clock to find when each stage is reached (a unique moment), `+
+      `with the video time, the game clock, the exhibit that shows it and why. Don't guess: only stages the footage shows. Send them with propose_stages.`;
+    try{ await navigator.clipboard.writeText(txt); toast("Prompt copied. Paste it into Claude, then press Check again."); }catch{ prompt("Copy this into Claude:",txt); } };
+  const chk=el("button","btn","Check again"); chk.onclick=async()=>{ try{ TW.stages=(await api(`stages/${encodeURIComponent(st.gid)}`)).stages; }catch{} renderStageBar(); renderTw(); };
+  bar.append(ask,chk);
+  if(has && sg.status!=="approved"){ const ok=el("button","btn primary","Approve stages"), no=el("button","btn","Dismiss");
+    ok.onclick=async()=>{ await api(`stages/${encodeURIComponent(st.gid)}`,{method:"PUT",headers:{"content-type":"application/json"},body:JSON.stringify({stages:sg.stages,status:"approved"})}); sg.status="approved"; renderStageBar(); renderTw(); toast("Stages approved."); };
+    no.onclick=async()=>{ if(!confirm("Dismiss Claude's proposed stages?")) return; await api(`stages/${encodeURIComponent(st.gid)}`,{method:"DELETE"}); TW.stages={stages:[],status:"dismissed"}; renderStageBar(); renderTw(); };
+    bar.append(ok,no); if(sg.note) bar.append(el("span","empty",sg.note)); }
+}
 // ---------- full-screen viewer: the original picture, its custody record and links ----------
 let vIdx=-1, vUrl=null;
 async function openViewer(i){
